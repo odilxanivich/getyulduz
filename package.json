@@ -1,0 +1,20 @@
+{
+  "name": "getyulduz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Live star map of Uzbekistan's language-certificate holders. Runs on Render, data in Supabase.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "waitlist": "node tools/waitlist.js",
+    "demo:add": "node tools/demo.js add",
+    "demo:remove": "node tools/demo.js remove"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}

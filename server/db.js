@@ -1,0 +1,64 @@
+// Database: Supabase Postgres (DATABASE_URL = the Session pooler connection string).
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS profiles (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, nickname TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT '',
+    region_id TEXT NOT NULL, district_id TEXT NOT NULL, show_full INTEGER NOT NULL DEFAULT 1, edit_hash TEXT NOT NULL,
+    created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, demo INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS profiles_district ON profiles(district_id)`,
+  `CREATE INDEX IF NOT EXISTS profiles_region ON profiles(region_id)`,
+  // Uploaded certificate files (the bytes live in the private Storage bucket). Never public.
+  `CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY, file TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, fields TEXT,
+    profile_id TEXT REFERENCES profiles(id) ON DELETE SET NULL, created_at BIGINT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS certificates (
+    id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+    overall DOUBLE PRECISION, listening DOUBLE PRECISION, reading DOUBLE PRECISION, writing DOUBLE PRECISION, speaking DOUBLE PRECISION,
+    level TEXT, test_date TEXT, upload_id TEXT REFERENCES uploads(id) ON DELETE SET NULL, private_name TEXT,
+    source TEXT NOT NULL DEFAULT 'manual', created_at BIGINT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS certs_profile ON certificates(profile_id)`,
+  `CREATE INDEX IF NOT EXISTS certs_kind ON certificates(kind)`,
+  `CREATE TABLE IF NOT EXISTS waitlist (
+    id TEXT PRIMARY KEY, product TEXT NOT NULL, name TEXT NOT NULL, contact TEXT NOT NULL,
+    size TEXT, created_at BIGINT NOT NULL, UNIQUE (product, contact))`,
+  `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS demo INTEGER NOT NULL DEFAULT 0`,
+  // Supabase also exposes tables through its public Data API. Row-level security with no policies closes that;
+  // this server connects as the table owner, which is not affected.
+  ...['profiles', 'uploads', 'certificates', 'waitlist'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
+];
+
+const URL_ = process.env.DATABASE_URL;
+if (!URL_) {
+  console.error('\nDATABASE_URL is not set. Put your Supabase Session pooler connection string in .env (see README).\n');
+  process.exit(1);
+}
+
+const { default: pg } = await import('pg');
+pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v))); // BIGINT/COUNT -> number
+const local = /@(localhost|127\.0\.0\.1)[:/]/.test(URL_); // only for local tests
+const pool = new pg.Pool({ connectionString: URL_, max: 5, ssl: local ? false : { rejectUnauthorized: false } });
+pool.on('error', (e) => console.warn('db:', e.message));
+
+const toPg = (sql) => { let i = 0; return sql.replace(/\?/g, () => '$' + ++i); };
+const wrap = (c) => ({
+  all: async (sql, ...p) => (await c.query(toPg(sql), p)).rows,
+  get: async (sql, ...p) => (await c.query(toPg(sql), p)).rows[0],
+  run: async (sql, ...p) => { await c.query(toPg(sql), p); },
+});
+
+export const db = {
+  ...wrap(pool),
+  async tx(fn) {
+    const c = await pool.connect();
+    try { await c.query('BEGIN'); const r = await fn(wrap(c)); await c.query('COMMIT'); return r; }
+    catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; }
+    finally { c.release(); }
+  },
+  end: () => pool.end(),
+};
+
+try {
+  for (const s of SCHEMA) await pool.query(s);
+} catch (e) {
+  console.error('\nCould not reach the database: ' + e.message + '\nCheck DATABASE_URL (Session pooler string, password filled in).\n');
+  process.exit(1);
+}

@@ -1,0 +1,17 @@
+{
+  "name": "getYulduz — sertifikatlar xaritasi",
+  "short_name": "getYulduz",
+  "description": "Oʻzbekiston boʻylab til sertifikati egalari xaritasi va reytingi.",
+  "lang": "uz",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

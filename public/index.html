@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>getYulduz — IELTS va CEFR sertifikatlar xaritasi va reytingi</title>
+<meta name="description" content="Oʻzbekiston boʻylab til sertifikati egalari xaritasi: viloyat, tuman va shahringizni toping, sertifikatingizni yuklang va yulduz boʻlib porlang.">
+<meta name="theme-color" content="#05060a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/app.css?v=20261219-0044">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#" data-home aria-label="Bosh sahifa"><span class="mark" aria-hidden="true">✦</span><b id="appName">get<span class="y">Yulduz</span></b></a>
+  <div class="search">
+    <input id="q" type="search" placeholder="Qidirish: ism, username yoki shahar" autocomplete="off" aria-label="Qidirish">
+    <div class="results" id="results" hidden role="listbox"></div>
+  </div>
+  <a class="star-btn" id="infoBtn" href="/about" aria-label="getYulduz haqida" title="getYulduz haqida"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.6 6.4 6.9.5-5.3 4.4 1.7 6.7L12 16.8l-5.9 3.7 1.7-6.7-5.3-4.4 6.9-.5z"/></svg></a>
+  <button class="btn ghost" id="meBtn" type="button" hidden>Mening profilim</button>
+  <button class="btn gold" id="addBtn" type="button"><span class="long">✦ Yulduzingizni qoʻshing</span><span class="short">✦ Qoʻshish</span></button>
+</header>
+
+<main class="stage">
+  <nav class="crumbs" id="crumbs" aria-label="Joylashuv"></nav>
+  <div class="mapwrap" id="mapwrap">
+    <svg id="map" role="img" aria-label="Oʻzbekiston xaritasi" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="edge" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="3"/></filter>
+      </defs>
+      <path id="countryGlow" filter="url(#edge)"/>
+      <g id="regions"></g>
+      <g id="districts"></g>
+      <path id="countryEdge"/>
+      <g id="labels"></g>
+      <g id="stars" filter="url(#glow)"></g>
+    </svg>
+    <aside class="live" id="live" aria-live="polite">
+      <div class="livehead"><span class="dot"></span><b>FAOL</b><span id="liveStats">ulanmoqda…</span></div>
+      <ol id="feed"></ol>
+    </aside>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+</main>
+
+<aside class="sheet" id="sheet" hidden aria-live="polite">
+  <button class="x" type="button" data-close-sheet aria-label="Yopish">×</button>
+  <div id="sheetBody"></div>
+</aside>
+
+<div class="modal" id="addModal" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <form class="card" id="addForm" novalidate>
+    <button class="x" type="button" data-close-modal aria-label="Yopish">×</button>
+    <ol class="steps" aria-hidden="true"><li data-s="1"></li><li data-s="2"></li><li data-s="3"></li></ol>
+
+    <section data-step="1">
+      <h2 id="addTitle">Sertifikatingizni yuklang</h2>
+      <label class="drop" id="drop">
+        <input id="file" type="file" accept=".jpg,.jpeg,.png,.webp,.avif,.pdf,image/*,application/pdf" hidden>
+        <b>Faylni tanlang yoki shu yerga tashlang</b>
+        <small>JPG, PNG, WEBP, AVIF yoki PDF · 10 MB gacha · fayl faqat sizga va moderatorga koʻrinadi</small>
+      </label>
+      <p class="note" id="scanNote" hidden></p>
+      <div id="certs"></div>
+      <div class="row">
+        <button class="link" type="button" id="manualCert">+ Ballarni qoʻlda kiritish</button>
+      </div>
+    </section>
+
+    <section data-step="2" hidden>
+      <h2>Siz haqingizda</h2>
+      <label class="field"><span>Ism</span><input id="fName" maxlength="40" autocomplete="given-name" placeholder="Masalan: Salmon"></label>
+      <div class="field"><span>Username</span>
+        <div class="seg" id="fPlatform" role="radiogroup">
+          <button type="button" data-v="instagram">Instagram</button><button type="button" data-v="telegram">Telegram</button><button type="button" data-v="other">Boshqa</button>
+        </div>
+        <input id="fNick" maxlength="32" autocomplete="off" placeholder="@username (ixtiyoriy)">
+      </div>
+    </section>
+
+    <section data-step="3" hidden>
+      <h2>Qayerdansiz?</h2>
+      <label class="field"><span>Shahar yoki tuman</span><input id="fPlace" autocomplete="off" placeholder="Qidiring: Qoʻqon, Chilonzor, Nukus…"></label>
+      <div class="places" id="places" role="listbox"></div>
+      <div class="chosen" id="chosen" hidden></div>
+      <label class="check"><input type="checkbox" id="fFull" checked> Toʻliq koʻrsatish: tuman, viloyat, davlat</label>
+    </section>
+
+    <section data-step="4" hidden>
+      <h2>Siz endi xaritadasiz ✦</h2>
+      <p>Profilingizni keyin tahrirlash uchun bu havolani saqlab qoʻying. U shu qurilmada ham eslab qolindi.</p>
+      <div class="copyrow"><input id="editLink" readonly aria-label="Tahrirlash havolasi"><button class="btn" type="button" id="copyLink">Nusxa</button></div>
+    </section>
+
+    <p class="err" id="addErr" role="alert"></p>
+    <div class="nav">
+      <button class="btn ghost" type="button" id="back">Orqaga</button>
+      <button class="btn gold" type="submit" id="next">Davom etish</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal" id="adminModal" hidden role="dialog" aria-modal="true" aria-label="Moderator">
+  <form class="card small" id="adminForm">
+    <button class="x" type="button" data-close-modal aria-label="Yopish">×</button>
+    <h2>Moderator</h2>
+    <input id="adminToken" type="password" autocomplete="off" placeholder="Admin token">
+    <p class="err" id="adminErr" role="alert"></p>
+    <button class="btn gold" type="submit">Kirish</button>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+<script type="module" src="/app.js?v=20261219-0044"></script>
+</body>
+</html>
