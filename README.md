@@ -1,6 +1,6 @@
 # getYulduz — star map of Uzbekistan's certificate holders
 
-A lightweight full-stack PWA. Every person with a language certificate (IELTS, CEFR, TOEIC, TOPIK…) is a glowing star on a dark map of Uzbekistan. Tap a region (viloyat), then a district or city (tuman / shahar), and see who is from there. The ✦ button in the header explains the site and links to Telegram **@getyulduz**.
+A lightweight full-stack PWA. Every person with a language certificate (IELTS, CEFR, TOEIC, TOPIK…) is a glowing star on a dark map of Uzbekistan. Tap a region (viloyat), then a district or city (tuman / shahar), and see who is from there. News go to the Telegram channel **@getyulduz**; contact is **@getyulduzcontact**.
 
 - **Light.** Plain Node.js (22+), no build step, one dependency (`pg`). Runs on **Render**; all data lives in **Supabase**.
 - **Live.** New stars and people online arrive instantly over Server-Sent Events.
@@ -74,6 +74,21 @@ Samples carry a "Namuna" tag, show as paler stars, and are ranked only among the
 
 Open the site with `#admin` at the end of the URL and paste `ADMIN_TOKEN`. You can then:
 - delete any profile, and view its certificate file
+
+## Engagement features
+
+- **Rank card** — after adding yourself (and on any profile: “Ulashish”), a 1080×1920 story image: map with your district lit, `#3 IELTS · Chilonzor tumanida`, region and country rank, badges, `getyulduz.uz`. Shares as a file on phones, or saves / opens Telegram share.
+- **Shahar jangi** — Reyting → *Shahar jangi*: districts by number of people with the chosen test, or by average score. Top two shown as a duel.
+- **Yangi yulduz moment** — a new star makes its district glow gold on everyone's map, and the live feed says “Qoʻqon shahridan yangi IELTS 7.5”.
+- **Badges** — 🥇 *Birinchi yulduz* (first person in the district), 🏆 *Top 10* (top 10 in the region for some test), 💎 *8+ klubi* (IELTS 8.0+). Computed live, so they move when rankings change.
+- **Hafta** — Reyting → *Hafta*: new results since Monday 09:00 (Tashkent). Every Monday after 09:00 the top results of the past week are posted to the channel. Render free sleeps, so the post goes out on the first visit after 09:00.
+- **Learning centres** — optional “Qayerda tayyorlangansiz?”. People pick from approved centres or type a new one, which waits for you. Names are matched ignoring “LC / learning centre / oʻquv markazi / academy”, case and punctuation, so “Registan LC” and “REGISTAN oʻquv markazi” are one centre; the same name in another region is a separate branch. Review them in Reyting → *Markazlar* while in moderator mode (`#admin`): approve, rename, change region, merge into another, delete.
+- **Goals** — “🎯 Hali topshirmadim — maqsad qoʻyaman”: a target score and exam date. Shown as a dim outlined star; when a real result is added the star lights up and the channel gets “🌟 Yulduz yondi”. Goals never count in rankings.
+- **👏** — one per browser per profile, live count, no comments.
+
+### Telegram channel
+
+Set `TELEGRAM_BOT_TOKEN` (from @BotFather) and add the bot to **@getyulduz** as an admin that can post. Posted: new star (with “first in district”), new goal, goal → result (“Yulduz yondi”), improved or new result, weekly top. Not posted: 👏, edits of name/place, deletions, sample people. At most 80 posts an hour.
 
 ## Deploying: Supabase + Render
 

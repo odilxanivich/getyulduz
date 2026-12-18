@@ -1,72 +1,78 @@
-// Profiles (stars on the map), their certificates, rankings, and the certificate upload/scan step.
-import fs from 'node:fs';
+// Profiles (stars on the map), their certificates and goals, badges, 👏, and the certificate upload/scan step.
 import { db } from './db.js';
 import { files } from './files.js';
 import { HttpError, json, newId, sha, now, readBody, readJson, text, num, allow, ipOf, isAdmin } from './lib.js';
 import { readCertificate, sniff, aiEnabled } from './scan.js';
 import { broadcast } from './live.js';
+import { post, SITE, uzDate } from './telegram.js';
+import { DISTRICT, REGION, metric, certText, bestByKind, bestOverall, placeText } from './scores.js';
+import { resolveCentre } from './centres.js';
 
-const AREAS = JSON.parse(fs.readFileSync(new URL('../public/data/areas.json', import.meta.url), 'utf8'));
-const DISTRICT = new Map(AREAS.districts.map((d) => [d.id, d]));
 const KINDS = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK', 'OTHER'];
-const CEFR_RANK = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
 const SCORE_RANGE = { IELTS: [0, 9], CEFR: [0, 100], TOEIC: [0, 990], TOPIK: [0, 300], OTHER: [0, 1000] };
 const MAX_UPLOAD = 10 * 1024 * 1024;
-
-// One comparable number per certificate, used for rankings.
-function metric(c) {
-  if (c.kind === 'CEFR') return CEFR_RANK[c.level] ? CEFR_RANK[c.level] * 1000 + (c.overall || 0) : c.overall;
-  if (c.kind === 'TOPIK') return /^[1-6]$/.test(c.level || '') ? Number(c.level) * 1000 + (c.overall || 0) : c.overall;
-  return c.overall;
-}
 
 const SQL = {
   all: 'SELECT id, name, nickname, platform, region_id, district_id, show_full, created_at, demo FROM profiles ORDER BY created_at DESC LIMIT 5000',
   one: 'SELECT * FROM profiles WHERE id = ?',
-  certsOf: 'SELECT * FROM certificates WHERE profile_id = ? ORDER BY created_at',
-  certsAll: 'SELECT c.profile_id, c.kind, c.overall, c.level, p.region_id FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE p.demo = ?',
-  allCertSummary: 'SELECT profile_id, kind, overall, level FROM certificates',
-  insProfile: 'INSERT INTO profiles (id,name,nickname,platform,region_id,district_id,show_full,edit_hash,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-  updProfile: 'UPDATE profiles SET name=?, nickname=?, platform=?, region_id=?, district_id=?, show_full=?, updated_at=? WHERE id=?',
+  certsOf: 'SELECT * FROM certificates WHERE profile_id = ? ORDER BY goal, created_at',
+  certsAll: 'SELECT c.profile_id, c.kind, c.overall, c.level, p.region_id, p.district_id FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE p.demo = ? AND c.goal = 0',
+  allCertSummary: 'SELECT profile_id, kind, overall, level, goal FROM certificates',
+  insProfile: 'INSERT INTO profiles (id,name,nickname,platform,region_id,district_id,show_full,edit_hash,created_at,updated_at,centre_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+  updProfile: 'UPDATE profiles SET name=?, nickname=?, platform=?, region_id=?, district_id=?, show_full=?, updated_at=?, centre_id=? WHERE id=?',
   delProfile: 'DELETE FROM profiles WHERE id = ?',
   delCerts: 'DELETE FROM certificates WHERE profile_id = ?',
-  insCert: 'INSERT INTO certificates (id,profile_id,kind,overall,listening,reading,writing,speaking,level,test_date,upload_id,private_name,source,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  insCert: 'INSERT INTO certificates (id,profile_id,kind,overall,listening,reading,writing,speaking,level,test_date,upload_id,private_name,source,created_at,goal) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
   upload: 'SELECT * FROM uploads WHERE id = ?',
   insUpload: 'INSERT INTO uploads (id,file,mime,size,fields,created_at) VALUES (?,?,?,?,?,?)',
   claimUpload: 'UPDATE uploads SET profile_id = ? WHERE id = ? AND (profile_id IS NULL OR profile_id = ?)',
   uploadsOf: 'SELECT * FROM uploads WHERE profile_id = ?',
   staleUploads: 'SELECT * FROM uploads WHERE profile_id IS NULL AND created_at < ?',
   delUpload: 'DELETE FROM uploads WHERE id = ?',
+  firstIn: 'SELECT id FROM profiles WHERE district_id = ? AND demo = ? ORDER BY created_at, id LIMIT 1',
+  claps: 'SELECT COUNT(*) AS n FROM claps WHERE profile_id = ?',
 };
 
 function publicCert(c) {
-  return { id: c.id, kind: c.kind, overall: c.overall, l: c.listening, r: c.reading, w: c.writing, s: c.speaking, level: c.level, date: c.test_date, file: !!c.upload_id, ai: c.source === 'ai' };
+  return { id: c.id, kind: c.kind, overall: c.overall, l: c.listening, r: c.reading, w: c.writing, s: c.speaking, level: c.level, date: c.test_date, file: !!c.upload_id, ai: c.source === 'ai', goal: !!c.goal };
 }
-function publicProfile(p, certs) {
-  return { id: p.id, name: p.name, nickname: p.nickname, platform: p.platform, region: p.region_id, district: p.district_id, full: !!p.show_full, t: p.created_at, demo: !!p.demo, certs: certs.map(publicCert) };
+function publicProfile(p, certs, extra = {}) {
+  return { id: p.id, name: p.name, nickname: p.nickname, platform: p.platform, region: p.region_id, district: p.district_id, full: !!p.show_full, t: p.created_at, demo: !!p.demo, certs: certs.map(publicCert), ...extra };
 }
+const summary = (certs) => certs.map((c) => ({ kind: c.kind, overall: c.overall, level: c.level, goal: !!c.goal }));
 
-// "You are #3 of 20 in your region / #41 of 380 in the country" for each certificate kind.
+// Place of this person's best result per test: in the district, the region and the country.
 async function rankings(p, certs) {
-  const all = await db.all(SQL.certsAll, p.demo ? 1 : 0); // sample profiles are ranked only among samples
+  const mine = bestByKind(certs);
+  if (!mine.size) return [];
+  const all = await db.all(SQL.certsAll, p.demo ? 1 : 0); // sample people are ranked only among samples
   const out = [];
-  for (const kind of [...new Set(certs.map((c) => c.kind))]) {
-    const mine = Math.max(...certs.filter((c) => c.kind === kind).map((c) => metric(c) ?? -1));
-    if (mine < 0) continue;
-    const best = new Map(); // profile -> [metric, region]
-    for (const c of all) if (c.kind === kind) {
-      const m = metric(c); if (m == null) continue;
-      const cur = best.get(c.profile_id);
-      if (!cur || m > cur[0]) best.set(c.profile_id, [m, c.region_id]);
+  for (const [kind, c] of mine) {
+    const best = new Map(); // profile -> [metric, region, district]
+    for (const r of all) if (r.kind === kind) {
+      const m = metric(r); if (m == null) continue;
+      const cur = best.get(r.profile_id);
+      if (!cur || m > cur[0]) best.set(r.profile_id, [m, r.region_id, r.district_id]);
     }
     const vals = [...best.values()];
-    const inRegion = vals.filter((v) => v[1] === p.region_id);
+    const place = (list) => ({ rank: 1 + list.filter((v) => v[0] > c.m).length, of: list.length });
     out.push({
       kind,
-      region: { rank: 1 + inRegion.filter((v) => v[0] > mine).length, of: inRegion.length },
-      country: { rank: 1 + vals.filter((v) => v[0] > mine).length, of: vals.length },
+      district: place(vals.filter((v) => v[2] === p.district_id)),
+      region: place(vals.filter((v) => v[1] === p.region_id)),
+      country: place(vals),
     });
   }
+  return out;
+}
+
+// first: first star of the district · top10: top 10 in the region for some test · club8: IELTS 8.0+
+async function badgesOf(p, certs, stats) {
+  const out = [];
+  const first = await db.get(SQL.firstIn, p.district_id, p.demo ? 1 : 0);
+  if (first && first.id === p.id) out.push('first');
+  if (stats.some((s) => s.region.rank <= 10)) out.push('top10');
+  if (certs.some((c) => !c.goal && c.kind === 'IELTS' && c.overall >= 8)) out.push('club8');
   return out;
 }
 
@@ -78,31 +84,37 @@ function parseProfile(b) {
   if (name.length < 2) throw new HttpError(400, 'name_required');
   if (nickname && !/^[A-Za-z0-9_.]{2,32}$/.test(nickname)) throw new HttpError(400, 'bad_nickname');
   if (!d) throw new HttpError(400, 'district_required');
-  const certs = (Array.isArray(b.certificates) ? b.certificates : []).slice(0, 6).map((c) => {
+  const goalKinds = new Set();
+  const certs = (Array.isArray(b.certificates) ? b.certificates : []).slice(0, 8).map((c) => {
     const kind = KINDS.includes(c?.kind) ? c.kind : 'OTHER';
     const [lo, hi] = SCORE_RANGE[kind];
     const level = text(c.level, 4).toUpperCase();
+    const goal = c.goal === true;
     return {
-      kind,
-      overall: num(c.overall, lo, hi), listening: num(c.l, lo, hi), reading: num(c.r, lo, hi), writing: num(c.w, lo, hi), speaking: num(c.s, lo, hi),
+      kind, goal,
+      overall: num(c.overall, lo, hi),
+      listening: goal ? null : num(c.l, lo, hi), reading: goal ? null : num(c.r, lo, hi), writing: goal ? null : num(c.w, lo, hi), speaking: goal ? null : num(c.s, lo, hi),
       level: /^(A1|A2|B1|B2|C1|C2|[1-6])$/.test(level) ? level : null,
       date: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : null,
-      upload: typeof c.upload === 'string' ? c.upload.slice(0, 40) : null,
+      upload: goal || typeof c.upload !== 'string' ? null : c.upload.slice(0, 40),
       keep: typeof c.id === 'string' ? c.id.slice(0, 20) : null,
     };
-  }).filter((c) => c.overall != null || c.level);
-  return { name, nickname, platform, region: d.r, district: d.id, full: b.full === false ? 0 : 1, certs };
+  }).filter((c) => (c.overall != null || c.level) && (!c.goal || !goalKinds.has(c.kind) && goalKinds.add(c.kind)));
+  const centre = b.centre && typeof b.centre === 'object' ? b.centre : null;
+  return { name, nickname, platform, region: d.r, district: d.id, full: b.full === false ? 0 : 1, certs, centre };
 }
 
 async function saveCerts(t, profileId, certs) {
   const old = new Map((await t.all(SQL.certsOf, profileId)).map((c) => [c.id, c]));
   await t.run(SQL.delCerts, profileId);
   for (const c of certs) {
-    let upload = null, privateName = null, source = 'manual';
+    let upload = null, privateName = null, source = 'manual', created = now();
     const prev = c.keep && old.get(c.keep);
-    if (prev) { // an existing certificate kept while editing: keep its private file link
-      upload = prev.upload_id; privateName = prev.private_name;
+    if (prev) { // kept while editing: keep its private file link and its original date (for "this week")
+      upload = c.goal ? null : prev.upload_id; privateName = prev.private_name;
       source = prev.source === 'ai' && prev.kind === c.kind && prev.overall === c.overall ? 'ai' : 'manual';
+      const same = prev.kind === c.kind && prev.overall === c.overall && prev.level === c.level && !!prev.goal === c.goal;
+      if (same) created = prev.created_at;
     }
     if (c.upload) {
       const u = await t.get(SQL.upload, c.upload);
@@ -116,7 +128,7 @@ async function saveCerts(t, profileId, certs) {
         }
       }
     }
-    await t.run(SQL.insCert, newId(9), profileId, c.kind, c.overall, c.listening, c.reading, c.writing, c.speaking, c.level, c.date, upload, privateName, source, now());
+    await t.run(SQL.insCert, newId(9), profileId, c.kind, c.overall, c.listening, c.reading, c.writing, c.speaking, c.level, c.date, upload, privateName, source, created, c.goal ? 1 : 0);
   }
 }
 
@@ -124,12 +136,70 @@ async function removeFiles(rows) {
   for (const u of rows) { await files.remove(u.file); await db.run(SQL.delUpload, u.id); }
 }
 
-function authorize(req, p) {
-  if (isAdmin(req)) return;
+const ownerOk = (req, p) => {
   const tok = String(req.headers['x-edit-token'] || '');
-  if (!tok || sha('edit:' + tok) !== p.edit_hash) throw new HttpError(403, 'not_yours');
+  return !!tok && sha('edit:' + tok) === p.edit_hash;
+};
+function authorize(req, p) {
+  if (!isAdmin(req) && !ownerOk(req, p)) throw new HttpError(403, 'not_yours');
 }
-const summary = (pub) => pub.certs.map(({ kind, overall, level }) => ({ kind, overall, level }));
+
+/* ---------- Telegram channel posts ---------- */
+const link = (id) => `${SITE}/#p/${id}`;
+const goalText = (g) => `${certText(g)}${g.test_date ? ` · imtihon ${uzDate(g.test_date)}` : ''}`;
+async function postNew(p, certs) {
+  const best = bestOverall(certs);
+  const goals = certs.filter((c) => c.goal);
+  const first = (await db.get(SQL.firstIn, p.district_id, 0))?.id === p.id;
+  const lines = best
+    ? ['✦ Yangi yulduz!', `${p.name} — ${certText(best)}`, `📍 ${placeText(p.district_id)}`]
+    : goals.length ? ['🎯 Yangi maqsad', `${p.name} — ${goals.map(goalText).join(', ')}`, `📍 ${placeText(p.district_id)}`]
+      : ['✦ Yangi yulduz!', p.name, `📍 ${placeText(p.district_id)}`];
+  if (first) lines.push(`🥇 ${DISTRICT.get(p.district_id).name}dagi birinchi yulduz!`);
+  lines.push('', link(p.id));
+  post(lines.join('\n'));
+}
+function postChanges(p, before, after) {
+  const was = bestByKind(before), now_ = bestByKind(after);
+  const lines = [];
+  if (!was.size && now_.size) {
+    lines.push('🌟 Yulduz yondi!', `${p.name} natijasini qoʻshdi:`);
+    for (const c of now_.values()) {
+      const g = before.find((x) => x.goal && x.kind === c.kind);
+      const hit = g && metric(c) >= metric(g);
+      lines.push(`• ${certText(c)}${g ? ` (maqsad: ${certText(g).replace(c.kind + ' ', '')}${hit ? ' ✅' : ''})` : ''}`);
+    }
+  } else {
+    const better = [...now_.values()].filter((c) => !was.has(c.kind) || c.m > was.get(c.kind).m);
+    if (better.length) {
+      lines.push('📈 Yangi natija', `${p.name}:`);
+      for (const c of better) lines.push(`• ${was.has(c.kind) ? `${certText(was.get(c.kind))} → ` : ''}${certText(c)}`);
+    }
+  }
+  const oldGoals = new Set(before.filter((c) => c.goal).map((c) => c.kind + certText(c)));
+  const newGoals = after.filter((c) => c.goal && !oldGoals.has(c.kind + certText(c)) && !now_.has(c.kind));
+  if (!lines.length && newGoals.length) lines.push('🎯 Yangi maqsad', `${p.name} — ${newGoals.map(goalText).join(', ')}`);
+  if (!lines.length) return false;
+  lines.push(`📍 ${placeText(p.district_id)}`, '', link(p.id));
+  post(lines.join('\n'));
+  return !was.size && now_.size > 0;
+}
+
+async function fullProfile(req, p, device) {
+  const certs = await db.all(SQL.certsOf, p.id);
+  const stats = await rankings(p, certs);
+  const badges = await badgesOf(p, certs, stats);
+  const claps = Number((await db.get(SQL.claps, p.id)).n);
+  const clapped = device ? !!(await db.get('SELECT 1 AS x FROM claps WHERE profile_id = ? AND device = ?', p.id, device)) : false;
+  let centre = null;
+  if (p.centre_id) {
+    const c = await db.get('SELECT id, name, region_id, status FROM centres WHERE id = ?', p.centre_id);
+    if (c && (c.status === 'approved' || ownerOk(req, p) || isAdmin(req))) centre = { id: c.id, name: c.name, region: c.region_id, pending: c.status !== 'approved' };
+  }
+  return { profile: publicProfile(p, certs, { claps, clapped, badges, centre }), stats };
+}
+
+const deviceOf = (v) => (typeof v === 'string' && /^[\w-]{8,40}$/.test(v) ? v : '');
 
 export function mountProfiles(route) {
   // Every star on the map, with a short certificate summary.
@@ -137,51 +207,23 @@ export function mountProfiles(route) {
     const certs = new Map();
     for (const c of await db.all(SQL.allCertSummary)) {
       if (!certs.has(c.profile_id)) certs.set(c.profile_id, []);
-      certs.get(c.profile_id).push({ kind: c.kind, overall: c.overall, level: c.level });
+      certs.get(c.profile_id).push({ kind: c.kind, overall: c.overall, level: c.level, goal: !!c.goal });
     }
     json(res, 200, { ai: aiEnabled(), profiles: (await db.all(SQL.all)).map((p) => ({
       id: p.id, name: p.name, nickname: p.nickname, district: p.district_id, region: p.region_id, t: p.created_at, demo: !!p.demo, certs: certs.get(p.id) || [],
     })) });
   });
 
-  // Leaderboard: best result per person for one test, in the whole country, a region or a district.
-  // Real people only; if there are none yet, sample people are shown and flagged.
-  route('GET', /^\/api\/rating$/, async (req, res, m, url) => {
-    const kind = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'IELTS';
-    const district = DISTRICT.has(url.searchParams.get('district')) ? url.searchParams.get('district') : null;
-    const region = district ? DISTRICT.get(district).r : (AREAS.regions.some((r) => r.id === url.searchParams.get('region')) ? url.searchParams.get('region') : null);
-    const where = district ? 'AND p.district_id = ?' : region ? 'AND p.region_id = ?' : '';
-    const load = (demo) => db.all(`SELECT p.id, p.name, p.nickname, p.region_id, p.district_id, p.demo, c.overall, c.level, c.listening, c.reading, c.writing, c.speaking
-      FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE c.kind = ? AND p.demo = ? ${where}`, kind, demo, ...(district ? [district] : region ? [region] : []));
-    let rows = await load(0), sample = false;
-    if (!rows.length) { rows = await load(1); sample = rows.length > 0; }
-    const best = new Map();
-    for (const r of rows) {
-      const v = metric({ kind, overall: r.overall, level: r.level });
-      if (v == null) continue;
-      const cur = best.get(r.id);
-      if (!cur || v > cur.v) best.set(r.id, { ...r, v });
-    }
-    const list = [...best.values()].sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
-    let rank = 0, prev = null;
-    const out = list.slice(0, 200).map((r, i) => {
-      if (r.v !== prev) { rank = i + 1; prev = r.v; } // equal scores share a place
-      return { rank, id: r.id, name: r.name, nickname: r.nickname, region: r.region_id, district: r.district_id, overall: r.overall, level: r.level, l: r.listening, r: r.reading, w: r.writing, s: r.speaking };
-    });
-    json(res, 200, { kind, region, district, sample, total: list.length, rows: out });
-  });
-
   route('GET', /^\/api\/stats$/, async (req, res) => {
     const s = await db.get('SELECT COUNT(*) AS stars, COUNT(DISTINCT region_id) AS regions FROM profiles WHERE demo = 0');
-    const c = await db.get('SELECT COUNT(*) AS n FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE p.demo = 0');
+    const c = await db.get('SELECT COUNT(*) AS n FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE p.demo = 0 AND c.goal = 0');
     json(res, 200, { stars: Number(s.stars), certificates: Number(c.n), regionsWithStars: Number(s.regions), regions: 14, districts: DISTRICT.size });
   });
 
-  route('GET', /^\/api\/profiles\/([\w-]{6,40})$/, async (req, res, [id]) => {
+  route('GET', /^\/api\/profiles\/([\w-]{6,40})$/, async (req, res, [id], url) => {
     const p = await db.get(SQL.one, id);
     if (!p) throw new HttpError(404, 'not_found');
-    const certs = await db.all(SQL.certsOf, id);
-    json(res, 200, { profile: publicProfile(p, certs), stats: await rankings(p, certs) });
+    json(res, 200, await fullProfile(req, p, deviceOf(url.searchParams.get('d'))));
   });
 
   route('POST', /^\/api\/profiles$/, async (req, res) => {
@@ -189,12 +231,15 @@ export function mountProfiles(route) {
     const b = parseProfile(await readJson(req));
     const id = newId(9), token = newId(24), t = now();
     await db.tx(async (q) => {
-      await q.run(SQL.insProfile, id, b.name, b.nickname, b.platform, b.region, b.district, b.full, sha('edit:' + token), t, t);
+      const centre = await resolveCentre(q, b.centre, b.region);
+      await q.run(SQL.insProfile, id, b.name, b.nickname, b.platform, b.region, b.district, b.full, sha('edit:' + token), t, t, centre);
       await saveCerts(q, id, b.certs);
     });
-    const pub = publicProfile(await db.get(SQL.one, id), await db.all(SQL.certsOf, id));
-    broadcast('star', { id, name: pub.name, nickname: pub.nickname, district: pub.district, region: pub.region, t, certs: summary(pub) });
-    json(res, 201, { id, token, profile: pub });
+    const p = await db.get(SQL.one, id);
+    const certs = await db.all(SQL.certsOf, id);
+    broadcast('star', { id, name: p.name, nickname: p.nickname, district: p.district_id, region: p.region_id, t, certs: summary(certs) });
+    postNew(p, certs).catch((e) => console.warn('post:', e.message));
+    json(res, 201, { id, token, profile: publicProfile(p, certs) });
   });
 
   route('PUT', /^\/api\/profiles\/([\w-]{6,40})$/, async (req, res, [id]) => {
@@ -202,13 +247,17 @@ export function mountProfiles(route) {
     if (!p) throw new HttpError(404, 'not_found');
     authorize(req, p);
     const b = parseProfile(await readJson(req));
+    const before = await db.all(SQL.certsOf, id);
     await db.tx(async (q) => {
-      await q.run(SQL.updProfile, b.name, b.nickname, b.platform, b.region, b.district, b.full, now(), id);
+      const centre = b.centre ? await resolveCentre(q, b.centre, b.region) : null;
+      await q.run(SQL.updProfile, b.name, b.nickname, b.platform, b.region, b.district, b.full, now(), centre, id);
       await saveCerts(q, id, b.certs);
     });
-    const pub = publicProfile(await db.get(SQL.one, id), await db.all(SQL.certsOf, id));
-    broadcast('star-update', { id, name: pub.name, nickname: pub.nickname, district: pub.district, region: pub.region, certs: summary(pub) });
-    json(res, 200, { profile: pub });
+    const np = await db.get(SQL.one, id);
+    const after = await db.all(SQL.certsOf, id);
+    const lit = p.demo ? false : postChanges(np, before, after);
+    broadcast('star-update', { id, name: np.name, nickname: np.nickname, district: np.district_id, region: np.region_id, certs: summary(after), lit });
+    json(res, 200, { profile: publicProfile(np, after) });
   });
 
   route('DELETE', /^\/api\/profiles\/([\w-]{6,40})$/, async (req, res, [id]) => {
@@ -220,6 +269,18 @@ export function mountProfiles(route) {
     await removeFiles(owned);
     broadcast('star-gone', { id });
     json(res, 200, { ok: true });
+  });
+
+  // 👏 once per browser per profile.
+  route('POST', /^\/api\/profiles\/([\w-]{6,40})\/clap$/, async (req, res, [id]) => {
+    if (!allow('clap:' + ipOf(req), 200, 3600_000)) throw new HttpError(429, 'slow_down');
+    const device = deviceOf((await readJson(req)).d);
+    if (!device) throw new HttpError(400, 'bad_device');
+    if (!(await db.get('SELECT 1 AS x FROM profiles WHERE id = ?', id))) throw new HttpError(404, 'not_found');
+    await db.run('INSERT INTO claps (profile_id, device, created_at) VALUES (?,?,?) ON CONFLICT (profile_id, device) DO NOTHING', id, device, now());
+    const n = Number((await db.get(SQL.claps, id)).n);
+    broadcast('clap', { id, n });
+    json(res, 200, { n, clapped: true });
   });
 
   // Upload a certificate file; the AI (if configured) reads it. Body is the raw file.
@@ -254,3 +315,4 @@ export function mountProfiles(route) {
   // Files uploaded but never attached to a profile are removed after a day.
   setInterval(async () => { try { await removeFiles(await db.all(SQL.staleUploads, now() - 86_400_000)); } catch (e) { console.warn('cleanup', e.message); } }, 3600_000).unref();
 }
+

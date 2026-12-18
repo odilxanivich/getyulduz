@@ -19,6 +19,24 @@ const CERT_INFO = {
   OTHER: 'Boshqa til sertifikati.',
 };
 const KIND_NAME = { IELTS: 'IELTS', CEFR: 'CEFR', TOEIC: 'TOEIC', TOPIK: 'TOPIK', OTHER: 'Boshqa' };
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const uzDate = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${+m[3]}-${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
+// IELTS bands always with one decimal: 7 -> "7.0"
+const band = (kind, v) => (v == null || v === '' ? '' : kind === 'IELTS' ? Number(v).toFixed(1) : String(v));
+// "IELTS 7.5", "CEFR C1 · 68", "TOPIK 5-daraja", "TOEIC 850"
+function certLabel(c) {
+  if (!c) return '';
+  const k = KIND_NAME[c.kind] || c.kind;
+  if (c.kind === 'TOPIK') return `${k} ${c.level ? c.level + '-daraja' : band(c.kind, c.overall)}`.trim();
+  if (c.level) return `${k} ${c.level}${c.overall != null ? ' · ' + band(c.kind, c.overall) : ''}`;
+  return `${k} ${band(c.kind, c.overall)}`.trim();
+}
+const isLit = (p) => (p.certs || []).some((c) => !c.goal);
+const BADGES = { first: ['🥇', 'Birinchi yulduz', 'Tumanidagi birinchi yulduz'], top10: ['🏆', 'Top 10', 'Viloyatida top 10 ichida'], club8: ['💎', '8+ klubi', 'IELTS 8.0 va undan yuqori'] };
+// One random id per browser: counts "online" once per browser and allows one 👏 per profile.
+function device() {
+  try { let d = localStorage.getItem('device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('device', d); } return d; } catch { return ''; }
+}
 
 let AREAS, REGION = new Map(), DISTRICT = new Map(), RINGS = new Map();
 let people = new Map();           // id -> {id,name,nickname,district,region,certs,t}
@@ -235,7 +253,7 @@ function districtSet() {
 function drawDistricts() {
   const g = $('districts'); g.textContent = '';
   for (const d of districtSet()) {
-    const p = el('path', { d: d.path, class: 'district' + (d.id === view.district ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': d.name }, g);
+    const p = el('path', { d: d.path, class: 'district' + (d.id === view.district ? ' on' : ''), 'data-district': d.id, tabindex: 0, role: 'button', 'aria-label': d.name }, g);
     p.addEventListener('click', (e) => { e.stopPropagation(); go({ level: 'district', region: d.r, district: d.id }); });
     p.addEventListener('keydown', (e) => { if (e.key === 'Enter') go({ level: 'district', region: d.r, district: d.id }); });
     p.addEventListener('pointermove', (e) => tip(e, d.name, countIn('district', d.id)));
@@ -259,7 +277,7 @@ function drawStars(flash) {
   for (const p of people.values()) {
     if (!p.xy) p.xy = spot(p);
     if (!p.xy) continue;
-    const c = el('circle', { cx: p.xy[0], cy: p.xy[1], r: 3, class: 'star' + (me && me.id === p.id ? ' me' : '') + (p.demo ? ' demo' : ''), tabindex: 0, role: 'button', 'aria-label': p.name }, g);
+    const c = el('circle', { cx: p.xy[0], cy: p.xy[1], r: 3, class: 'star' + (me && me.id === p.id ? ' me' : '') + (p.demo ? ' demo' : '') + (isLit(p) ? '' : ' goal'), tabindex: 0, role: 'button', 'aria-label': p.name }, g);
     c.style.animationDelay = (-(seeded(p.id)() * 4)).toFixed(2) + 's';
     c.addEventListener('click', (e) => { e.stopPropagation(); openProfile(p.id); });
     c.addEventListener('keydown', (e) => { if (e.key === 'Enter') openProfile(p.id); });
@@ -268,6 +286,12 @@ function drawStars(flash) {
   }
   if (flash) ring(flash);
   sizeMarks();
+}
+function pulse(districtId) {
+  if (reduced) return;
+  const d = DISTRICT.get(districtId); if (!d) return;
+  const shapes = [document.querySelector(`#regions [data-region="${d.r}"]`), document.querySelector(`#districts [data-district="${districtId}"]`)].filter(Boolean);
+  for (const s of shapes) { s.classList.remove('pulse'); void s.getBoundingClientRect(); s.classList.add('pulse'); setTimeout(() => s.classList.remove('pulse'), 3200); }
 }
 function ring(id) {
   const p = people.get(id);
@@ -339,9 +363,10 @@ function personRow(p) {
   return `<li><button type="button" data-person="${esc(p.id)}"><span>${esc(p.name)}${p.nickname ? ` <small>@${esc(p.nickname)}</small>` : ''}${p.demo ? ' <small class="demo-tag">namuna</small>' : ''}</span><small>${top ? esc(top) : ''}</small></button></li>`;
 }
 function bestCert(certs) {
-  const c = (certs || [])[0];
-  if (!c) return '';
-  return `${KIND_NAME[c.kind] || c.kind} ${c.level || ''}${c.level && c.overall != null ? ' · ' : ''}${c.overall ?? ''}`.trim();
+  const real = (certs || []).filter((c) => !c.goal);
+  if (real.length) return certLabel(real[0]);
+  const g = (certs || []).find((c) => c.goal);
+  return g ? '🎯 ' + certLabel(g) : '';
 }
 function showRegion(id) {
   const r = REGION.get(id);
@@ -367,31 +392,53 @@ $('sheet').addEventListener('click', async (e) => {
   else if (b.dataset.remove) removeProfile(b.dataset.remove);
   else if (b.dataset.file) viewFile(b.dataset.file);
   else if (b.dataset.onmap) { const id = b.dataset.onmap; showTab('map'); openProfile(id); }
+  else if (b.dataset.clap) clap(b);
+  else if (b.dataset.card) makeCard(b.dataset.card);
+  else if (b.dataset.centre) { rate.mode = 'people'; rate.centre = { id: b.dataset.centre, name: b.dataset.centreName }; rate.region = ''; rate.district = ''; showTab('rating'); ratingHash(); }
 });
 
+async function clap(b) {
+  b.disabled = true; b.classList.add('done');
+  try { const r = await api(`/api/profiles/${encodeURIComponent(b.dataset.clap)}/clap`, { method: 'POST', json: { d: device() } }); b.querySelector('.n').textContent = r.n; }
+  catch (e) { b.disabled = false; b.classList.remove('done'); toast(errText(e)); }
+}
 function place(p, full) {
   const d = DISTRICT.get(p.district); if (!d) return '';
   return full ? `${d.name}, ${REGION.get(d.r).name}, Oʻzbekiston` : d.name;
 }
 async function openProfile(id) {
   let data;
-  try { data = await api('/api/profiles/' + encodeURIComponent(id)); } catch { return toast('Profil topilmadi.'); }
+  const headers = me && me.id === id ? { 'x-edit-token': me.token } : {};
+  try { data = await api('/api/profiles/' + encodeURIComponent(id) + '?d=' + device(), { headers }); } catch { return toast('Profil topilmadi.'); }
   const p = data.profile, mine = me && me.id === p.id;
   if (tab === 'map' && view.district !== p.district) go({ level: 'district', region: p.region, district: p.district });
-  const kinds = [...new Set(p.certs.map((c) => c.kind))];
-  const files = p.certs.filter((c) => c.file).length;
+  const real = p.certs.filter((c) => !c.goal), goals = p.certs.filter((c) => c.goal);
+  const kinds = [...new Set(real.map((c) => c.kind))];
+  const files = real.filter((c) => c.file).length;
   const nick = p.nickname ? `@${esc(p.nickname)}${p.platform && p.platform !== 'other' ? ` <small style="color:var(--gray3)">· ${p.platform === 'instagram' ? 'Instagram' : 'Telegram'}</small>` : ''}` : '—';
-  const regionName = REGION.get(p.region)?.name || '';
+  const regionName = REGION.get(p.region)?.name || '', districtName = DISTRICT.get(p.district)?.name || '';
+  const proof = p.demo ? `<div><b>Namuna profil</b>Haqiqiy foydalanuvchi emas — sayt qanday ishlashini koʻrsatish uchun</div>`
+    : !real.length ? `<div><b>🎯 Imtihonga tayyorlanmoqda</b>Natija qoʻshilganda yulduz yonadi</div>`
+      : files ? `<div><b>✓ Sertifikat yuklangan</b>Fayl yopiq: faqat moderator koʻradi</div>` : `<div><b>Sertifikat fayli yoʻq</b>Ballar egasi tomonidan kiritilgan</div>`;
+  const centre = p.centre ? `<dt>Markaz:</dt><dd><button class="link inline" type="button" data-centre="${esc(p.centre.id)}" data-centre-name="${esc(p.centre.name)}"${p.centre.pending ? ' disabled' : ''}>${esc(p.centre.name)}</button>${p.centre.pending ? ' <small class="muted">· tekshirilmoqda</small>' : ''}</dd>` : '';
+  const scoreBox = (c) => `<div class="scores">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + band(c.kind, c.overall) : ''}` : band(c.kind, c.overall)], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]]
+    .filter(([, v], i) => i === 0 || v != null).slice(0, 5).map(([k, v]) => `<div><b>${esc(v || v === 0 ? (k === 'Umumiy' ? v : band(c.kind, v)) : '—')}</b>${esc(k === 'Umumiy' ? (KIND_NAME[c.kind] || c.kind) : k)}</div>`).join('')}</div>`;
   openSheet(`<div class="pcard">
-    <div class="proof">${p.demo ? `<div><b>Namuna profil</b>Haqiqiy foydalanuvchi emas — sayt qanday ishlashini koʻrsatish uchun</div>` : files ? `<div><b>✓ Sertifikat yuklangan</b>Fayl yopiq: faqat moderator koʻradi</div>` : `<div><b>Sertifikat fayli yoʻq</b>Ballar egasi tomonidan kiritilgan</div>`}</div>
-    <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}${tab !== 'map' ? ` <button class="link" type="button" data-onmap="${esc(p.id)}">Xaritada →</button>` : ''}</dd></dl>
+    <div class="proof">${proof}</div>
+    ${p.badges && p.badges.length ? `<div class="badges">${p.badges.map((b) => `<span class="badge" title="${esc(BADGES[b][2])}">${BADGES[b][0]} ${esc(BADGES[b][1])}</span>`).join('')}</div>` : ''}
+    <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}${tab !== 'map' ? ` <button class="link" type="button" data-onmap="${esc(p.id)}">Xaritada →</button>` : ''}</dd>${centre}</dl>
     <div class="sep"></div>
-    ${p.certs.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>
-    ${p.certs.map((c) => `<div class="scores">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + c.overall : ''}` : c.overall], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]].filter(([, v], i) => i === 0 || v != null).slice(0, 4).map(([k, v]) => `<div><b>${esc(v ?? '—')}</b>${esc(k === 'Umumiy' ? (KIND_NAME[c.kind] || c.kind) : k)}</div>`).join('')}</div>`).join('')}`
-    : '<p class="info">Hali sertifikat qoʻshilmagan.</p>'}
+    ${real.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>${real.map(scoreBox).join('')}` : ''}
+    ${goals.length ? `<div class="goals">${goals.map((g) => `<div class="goalrow">🎯 Maqsad: <b>${esc(certLabel(g))}</b>${g.date ? ` · <span>${esc(uzDate(g.date))}</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${!real.length && !goals.length ? '<p class="info">Hali sertifikat qoʻshilmagan.</p>' : ''}
     ${data.stats.length ? `<div class="stats"><h3>STATISTIKA</h3>${data.stats.map((s) => `
+      <div class="stat"><span>${esc(districtName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.district.rank} / ${s.district.of}</b></div>
       <div class="stat"><span>${esc(regionName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.region.rank} / ${s.region.of}</b></div>
       <div class="stat"><span>Oʻzbekiston: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.country.rank} / ${s.country.of}</b></div>`).join('')}</div>` : ''}
+  </div>
+  <div class="social">
+    <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">👏 <span class="n">${p.claps}</span></button>
+    <button class="btn" type="button" data-card="${esc(p.id)}">📸 ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
   </div>
   ${mine || admin ? `<div class="mine">${mine ? `<button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button>` : ''}${admin && files ? `<button class="btn" type="button" data-file="${esc(p.id)}">Faylni koʻrish</button>` : ''}<button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
@@ -437,8 +484,21 @@ $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && hits[0]) { 
 document.addEventListener('click', (e) => { if (!e.target.closest('.search')) $('results').hidden = true; });
 
 /* ---------- add / edit flow ---------- */
-const add = { step: 1, certs: [], district: null, platform: '', edit: null };
+const add = { step: 1, certs: [], district: null, platform: '', edit: null, centre: null };
+function goalBlock(c, i) {
+  const levelOpts = c.kind === 'CEFR' ? ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] : c.kind === 'TOPIK' ? ['', '1', '2', '3', '4', '5', '6'] : null;
+  return `<div class="cert goal" data-ci="${i}">
+    <header><b class="goaltag">🎯 Maqsad</b><select data-f="kind" aria-label="Sertifikat turi">${['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].map((k) => `<option value="${k}"${k === c.kind ? ' selected' : ''}>${k}</option>`).join('')}</select>
+      <button class="link" type="button" data-drop-cert="${i}" style="color:var(--bad)">Olib tashlash</button></header>
+    <div class="grid2">
+      ${levelOpts ? `<label>Maqsad daraja<select data-f="level">${levelOpts.map((l) => `<option${l === (c.level || '') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
+        : `<label>Maqsad ball<input data-f="overall" inputmode="decimal" value="${esc(c.overall ?? '')}" placeholder="${c.kind === 'TOEIC' ? '850' : '7.0'}"></label>`}
+      <label>Imtihon sanasi<input data-f="date" type="date" value="${esc(c.date || '')}"></label>
+    </div>
+    <small class="hint">Xaritada xira yulduz boʻlasiz. Natijani qoʻshganingizda yulduzingiz yonadi.</small></div>`;
+}
 function certBlock(c, i) {
+  if (c.goal) return goalBlock(c, i);
   const fields = c.kind === 'IELTS' || c.kind === 'OTHER' ? [['overall', 'Umumiy'], ['l', 'Listening'], ['r', 'Reading'], ['w', 'Writing'], ['s', 'Speaking']]
     : c.kind === 'TOEIC' ? [['overall', 'Jami'], ['l', 'Listening'], ['r', 'Reading']]
     : [['overall', 'Ball']];
@@ -450,7 +510,7 @@ function certBlock(c, i) {
     <div class="${fields.length > 2 ? 'grid4' : 'grid2'}">${fields.map(([k, l]) => `<label>${l}<input data-f="${k}" inputmode="decimal" value="${esc(c[k] ?? '')}"></label>`).join('')}
     <label>Sana<input data-f="date" type="date" value="${esc(c.date || '')}"></label></div></div>`;
 }
-function drawCerts() { $('certs').innerHTML = add.certs.map(certBlock).join(''); }
+function drawCerts() { $('certs').innerHTML = add.certs.map(certBlock).join(''); if (add.step === 1) $('next').textContent = add.certs.length ? 'Davom etish' : 'Sertifikatsiz davom etish'; }
 $('certs').addEventListener('change', (e) => {
   const box = e.target.closest('[data-ci]'); if (!box) return;
   const c = add.certs[+box.dataset.ci], f = e.target.dataset.f;
@@ -459,6 +519,12 @@ $('certs').addEventListener('change', (e) => {
 });
 $('certs').addEventListener('click', (e) => { const b = e.target.closest('[data-drop-cert]'); if (b) { add.certs.splice(+b.dataset.dropCert, 1); drawCerts(); } });
 $('manualCert').addEventListener('click', () => { add.certs.push({ kind: 'IELTS' }); drawCerts(); });
+$('goalCert').addEventListener('click', () => {
+  const used = new Set(add.certs.filter((c) => c.goal).map((c) => c.kind));
+  const kind = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].find((k) => !used.has(k));
+  if (!kind) return toast('Har bir imtihon uchun bitta maqsad.');
+  add.certs.push({ kind, goal: true }); drawCerts(); stepTo(1);
+});
 
 // Images are resized (and AVIF converted to JPEG) in the browser before upload.
 async function prepare(file) {
@@ -496,6 +562,37 @@ drop.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTrans
 $('fPlatform').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (!b) return; add.platform = add.platform === b.dataset.v ? '' : b.dataset.v; drawPlatform(); });
 function drawPlatform() { for (const b of $('fPlatform').children) b.setAttribute('aria-checked', b.dataset.v === add.platform); }
 
+/* learning centre picker: approved list + "add new" (waits for admin approval) */
+let centreT, centreHits = [];
+function drawCentre() {
+  const c = add.centre;
+  $('centreChosen').hidden = !c;
+  $('fCentre').hidden = !!c;
+  $('centreList').hidden = !!c;
+  if (c) $('centreChosen').innerHTML = `<b>${esc(c.name)}</b>${c.region ? ` <small style="display:inline">· ${esc(REGION.get(c.region)?.name || '')}</small>` : ''}
+    <small>${c.id ? (c.pending ? 'Tekshirilmoqda — tasdiqlangach profilda koʻrinadi' : 'Markaz reytingida hisoblanasiz') : 'Yangi markaz — moderator tasdiqlagach koʻrinadi'}</small>
+    <button class="link" type="button" id="centreClear">Oʻzgartirish</button>`;
+}
+async function searchCentres() {
+  const s = $('fCentre').value.trim();
+  if (s.length < 2) { $('centreList').innerHTML = ''; return; }
+  let list = [];
+  try { list = (await api('/api/centres?q=' + encodeURIComponent(s))).centres; } catch {}
+  if ($('fCentre').value.trim() !== s) return;
+  centreHits = list;
+  const exact = list.some((c) => norm(c.name) === norm(s));
+  $('centreList').innerHTML = list.map((c, i) => `<button type="button" data-ci="${i}">${esc(c.name)}<br><small>${esc(REGION.get(c.region)?.name || '')} · ${c.students} ta oʻquvchi</small></button>`).join('') +
+    (exact ? '' : `<button type="button" data-new="1">+ “${esc(s)}” — yangi markaz qoʻshish<br><small>Roʻyxatda yoʻq boʻlsa. Moderator tekshiradi.</small></button>`);
+}
+$('fCentre').addEventListener('input', () => { clearTimeout(centreT); centreT = setTimeout(searchCentres, 250); });
+$('centreList').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.new) add.centre = { name: $('fCentre').value.trim().slice(0, 60) };
+  else { const c = centreHits[+b.dataset.ci]; add.centre = { id: c.id, name: c.name, region: c.region }; }
+  drawCentre();
+});
+$('centreChosen').addEventListener('click', (e) => { if (e.target.id === 'centreClear') { add.centre = null; $('fCentre').value = ''; $('centreList').innerHTML = ''; drawCentre(); $('fCentre').focus(); } });
+
 function drawPlaces() {
   const s = norm($('fPlace').value);
   const list = AREAS.districts.filter((d) => !s || norm(d.name).includes(s) || norm(REGION.get(d.r).name).includes(s)).slice(0, s ? 30 : 12);
@@ -520,16 +617,17 @@ function stepTo(n) {
   if (n === 3) { drawPlaces(); drawChosen(); }
 }
 async function openAdd({ district, edit } = {}) {
-  Object.assign(add, { step: 1, certs: [], district: district || null, platform: '', edit: edit || null });
+  Object.assign(add, { step: 1, certs: [], district: district || null, platform: '', edit: edit || null, centre: null });
   $('fName').value = ''; $('fNick').value = ''; $('fPlace').value = ''; $('fFull').checked = true; $('scanNote').hidden = true;
+  $('fCentre').value = ''; $('centreList').innerHTML = '';
   if (edit && me && me.id === edit) {
     try {
-      const { profile: p } = await api('/api/profiles/' + edit);
-      Object.assign(add, { district: p.district, platform: p.platform, certs: p.certs.map((c) => ({ id: c.id, kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, kept: c.file })) });
+      const { profile: p } = await api('/api/profiles/' + edit, { headers: { 'x-edit-token': me.token } });
+      Object.assign(add, { district: p.district, platform: p.platform, centre: p.centre, certs: p.certs.map((c) => ({ id: c.id, kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, kept: c.file, goal: c.goal })) });
       $('fName').value = p.name; $('fNick').value = p.nickname; $('fFull').checked = p.full;
     } catch { return toast('Profil topilmadi.'); }
   }
-  drawCerts(); drawPlatform(); stepTo(1);
+  drawCerts(); drawPlatform(); drawCentre(); stepTo(1);
   $('addModal').hidden = false;
 }
 // The gold button: "add yourself" before you have a profile, "my profile" after.
@@ -550,7 +648,7 @@ $('addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('addErr'); err.textContent = '';
   if (add.step === 1) {
-    for (const c of add.certs) if (c.overall === '' || c.overall == null) if (!c.level) return (err.textContent = 'Har bir sertifikat uchun ball yoki darajani kiriting.');
+    for (const c of add.certs) if ((c.overall === '' || c.overall == null) && !c.level) return (err.textContent = c.goal ? 'Maqsad ball yoki darajasini kiriting.' : 'Har bir sertifikat uchun ball yoki darajani kiriting.');
     return stepTo(2);
   }
   if (add.step === 2) {
@@ -563,7 +661,8 @@ $('addForm').addEventListener('submit', async (e) => {
     if (!add.district) return (err.textContent = ERR.district_required);
     const body = {
       name: $('fName').value.trim(), nickname: $('fNick').value.trim().replace(/^@+/, ''), platform: add.platform, district: add.district, full: $('fFull').checked,
-      certificates: add.certs.map((c) => ({ kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, upload: c.upload, id: c.id })),
+      certificates: add.certs.map((c) => ({ kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, upload: c.upload, id: c.id, goal: !!c.goal })),
+      centre: add.centre ? (add.centre.id ? { id: add.centre.id } : { name: add.centre.name }) : null,
     };
     $('next').disabled = true;
     try {
@@ -583,6 +682,7 @@ $('addForm').addEventListener('submit', async (e) => {
   }
   if (add.step === 4) { $('addModal').hidden = true; openProfile(me.id); }
 });
+$('doneCard').addEventListener('click', () => { if (!me) return; $('addModal').hidden = true; openProfile(me.id); makeCard(me.id); });
 $('copyLink').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('editLink').value); toast('Nusxa olindi.'); } catch { $('editLink').select(); } });
 
 /* ---------- people + live ---------- */
@@ -602,20 +702,160 @@ function feed(html) {
   while ($('feed').children.length > 4) $('feed').lastChild.remove();
 }
 function connect() {
-  let d = null;
-  try { d = localStorage.getItem('device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('device', d); } } catch {}
+  const d = device();
   const es = new EventSource('/api/live' + (d ? '?d=' + d : ''));
   es.addEventListener('online', (e) => { online = JSON.parse(e.data).n; liveStats(); });
   es.addEventListener('star', (e) => {
     const p = JSON.parse(e.data);
     ratingSoon();
-    if (!people.has(p.id)) { upsert(p, true); feed(`<b>${esc(p.name)}</b> qoʻshildi · <em>${esc(DISTRICT.get(p.district)?.name || '')}</em>`); }
+    if (!people.has(p.id)) {
+      upsert(p, true); pulse(p.district);
+      const place = DISTRICT.get(p.district)?.name || '';
+      const real = (p.certs || []).find((c) => !c.goal), goal = (p.certs || []).find((c) => c.goal);
+      feed(real ? `<em>${esc(place)}dan</em> yangi <b>${esc(certLabel(real))}</b> · ${esc(p.name)}`
+        : goal ? `<em>${esc(place)}dan</em> yangi maqsad: <b>${esc(certLabel(goal))}</b> · ${esc(p.name)}`
+          : `<em>${esc(place)}dan</em> yangi yulduz · <b>${esc(p.name)}</b>`);
+    }
   });
-  es.addEventListener('star-update', (e) => { upsert(JSON.parse(e.data)); ratingSoon(); });
+  es.addEventListener('star-update', (e) => {
+    const p = JSON.parse(e.data);
+    upsert(p, p.lit); ratingSoon();
+    if (p.lit) {
+      pulse(p.district);
+      const real = (p.certs || []).find((c) => !c.goal);
+      feed(`<em>${esc(DISTRICT.get(p.district)?.name || '')}da</em> yulduz yondi: <b>${esc(certLabel(real))}</b> · ${esc(p.name)}`);
+    }
+  });
+  es.addEventListener('clap', (e) => {
+    const { id, n } = JSON.parse(e.data);
+    const b = $('sheet').querySelector(`[data-clap="${CSS.escape(id)}"] .n`);
+    if (b && !$('sheet').hidden) b.textContent = n;
+  });
   es.addEventListener('star-gone', (e) => { people.delete(JSON.parse(e.data).id); drawStars(); liveStats(); ratingSoon(); });
   es.onerror = () => { $('liveStats').textContent = 'qayta ulanmoqda…'; };
   es.onopen = () => ratingSoon();
 }
+
+/* ---------- shareable rank card (1080×1920, Instagram/Telegram story size) ---------- */
+let fontsReady = null;
+function loadFonts() {
+  return (fontsReady ||= Promise.all([400, 600, 700].map((w) => new FontFace('CardInter', `url(/fonts/inter-${w}.woff2)`, { weight: String(w) }).load()
+    .then((f) => document.fonts.add(f)).catch(() => {}))));
+}
+function fitText(ctx, str, weight, size, maxW) {
+  let s = size;
+  do { ctx.font = `${weight} ${s}px CardInter, system-ui, sans-serif`; s -= 2; } while (ctx.measureText(str).width > maxW && s > 20);
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+async function drawCard(data) {
+  await loadFonts();
+  const p = data.profile, W = 1080, H = 1920;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const GOLD = '#ffd36b', INK = '#eef1f6', MUTE = '#8f98ab';
+  // background + quiet star field
+  const bg = ctx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0a0e1c'); bg.addColorStop(1, '#05060a');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(820, 260, 0, 820, 260, 700); glow.addColorStop(0, 'rgba(76,99,255,.22)'); glow.addColorStop(1, 'rgba(76,99,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  const rnd = seeded('card' + p.id);
+  for (let i = 0; i < 140; i++) { ctx.globalAlpha = 0.15 + rnd() * 0.5; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, rnd() * 1.8 + 0.4, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  // logo
+  ctx.font = '700 54px CardInter, system-ui, sans-serif';
+  const wGet = ctx.measureText('get').width, wY = ctx.measureText('Yulduz').width, total = 62 + wGet + wY;
+  let x = (W - total) / 2;
+  ctx.textAlign = 'left'; ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = 18; ctx.fillText('✦', x, 120); ctx.shadowBlur = 0;
+  ctx.fillStyle = INK; ctx.fillText('get', x + 62, 120); ctx.fillStyle = GOLD; ctx.fillText('Yulduz', x + 62 + wGet, 120);
+  ctx.textAlign = 'center';
+  // map of Uzbekistan with the person's district lit
+  const S = 0.94, ox = (W - AREAS.w * S) / 2, oy = 180;
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(S, S);
+  ctx.lineJoin = 'round';
+  for (const r of AREAS.regions) { const path = new Path2D(r.path); ctx.fillStyle = '#0d1220'; ctx.fill(path); ctx.strokeStyle = '#2b3550'; ctx.lineWidth = 1.4 / S; ctx.stroke(path); }
+  const d = DISTRICT.get(p.district);
+  if (d) {
+    const dp = new Path2D(d.path);
+    ctx.fillStyle = 'rgba(255,211,107,.35)'; ctx.shadowColor = GOLD; ctx.shadowBlur = 30; ctx.fill(dp); ctx.shadowBlur = 0;
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2 / S; ctx.stroke(dp);
+  }
+  ctx.strokeStyle = 'rgba(201,210,255,.6)'; ctx.lineWidth = 2 / S; ctx.stroke(new Path2D(AREAS.country));
+  const xy = people.get(p.id)?.xy || spot(p);
+  if (xy) { ctx.fillStyle = '#fff6d8'; ctx.shadowColor = GOLD; ctx.shadowBlur = 26; ctx.beginPath(); ctx.arc(xy[0], xy[1], 7 / S, 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+  ctx.restore();
+  // who and where
+  const districtName = d ? d.name : '', regionName = d ? REGION.get(d.r).name : '';
+  ctx.fillStyle = INK; fitText(ctx, p.name, 700, 76, 960); ctx.fillText(p.name, W / 2, 900);
+  ctx.fillStyle = MUTE; fitText(ctx, `${districtName}, ${regionName}`, 400, 38, 960); ctx.fillText(`${districtName}, ${regionName}`, W / 2, 958);
+  // the headline number
+  const real = p.certs.filter((c) => !c.goal), goal = p.certs.find((c) => c.goal);
+  const order = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK', 'OTHER'];
+  const stat = [...data.stats].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
+  if (stat) {
+    const cert = real.filter((c) => c.kind === stat.kind).sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0))[0];
+    ctx.fillStyle = GOLD; ctx.shadowColor = 'rgba(255,211,107,.45)'; ctx.shadowBlur = 40;
+    ctx.font = '700 230px CardInter, system-ui, sans-serif'; ctx.fillText('#' + stat.district.rank, W / 2, 1210); ctx.shadowBlur = 0;
+    ctx.fillStyle = INK; fitText(ctx, `${stat.kind} · ${districtName}da`, 600, 46, 980); ctx.fillText(`${stat.kind} · ${districtName}da`, W / 2, 1282);
+    ctx.fillStyle = MUTE; const line = `#${stat.region.rank} ${regionName}da  ·  #${stat.country.rank} Oʻzbekistonda`;
+    fitText(ctx, line, 400, 38, 980); ctx.fillText(line, W / 2, 1346);
+    if (cert) {
+      const parts = [['L', cert.l], ['R', cert.r], ['W', cert.w], ['S', cert.s]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${band(cert.kind, v)}`).join('   ');
+      const main = certLabel(cert);
+      ctx.font = '700 58px CardInter, system-ui, sans-serif';
+      const pw = Math.min(980, Math.max(ctx.measureText(main).width, (ctx.font = '400 32px CardInter, system-ui, sans-serif', ctx.measureText(parts).width)) + 120);
+      roundRect(ctx, (W - pw) / 2, 1400, pw, parts ? 160 : 112, 32); ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,211,107,.45)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = GOLD; ctx.font = '700 58px CardInter, system-ui, sans-serif'; ctx.fillText(main, W / 2, 1476);
+      if (parts) { ctx.fillStyle = MUTE; ctx.font = '400 32px CardInter, system-ui, sans-serif'; ctx.fillText(parts, W / 2, 1530); }
+    }
+  } else if (goal) {
+    ctx.fillStyle = MUTE; ctx.font = '600 44px CardInter, system-ui, sans-serif'; ctx.fillText('MAQSAD', W / 2, 1090);
+    ctx.fillStyle = GOLD; ctx.shadowColor = 'rgba(255,211,107,.45)'; ctx.shadowBlur = 40; fitText(ctx, certLabel(goal), 700, 150, 980); ctx.fillText(certLabel(goal), W / 2, 1250); ctx.shadowBlur = 0;
+    if (goal.date) { ctx.fillStyle = INK; ctx.font = '400 42px CardInter, system-ui, sans-serif'; ctx.fillText(`Imtihon: ${uzDate(goal.date)}`, W / 2, 1330); }
+    ctx.fillStyle = MUTE; ctx.font = '400 34px CardInter, system-ui, sans-serif'; ctx.fillText('Natija chiqqanda yulduzim yonadi ✦', W / 2, 1400);
+  } else {
+    ctx.fillStyle = GOLD; ctx.font = '700 120px CardInter, system-ui, sans-serif'; ctx.fillText('✦', W / 2, 1220);
+    ctx.fillStyle = INK; ctx.font = '600 46px CardInter, system-ui, sans-serif'; ctx.fillText(`${districtName} yulduzi`, W / 2, 1300);
+  }
+  // badges
+  const bs = (p.badges || []).map((b) => `${BADGES[b][0]} ${BADGES[b][1]}`);
+  if (bs.length) {
+    ctx.font = '600 32px CardInter, system-ui, sans-serif';
+    const ws = bs.map((b) => ctx.measureText(b).width + 48), gap = 16, tw = ws.reduce((a, b) => a + b, 0) + gap * (bs.length - 1);
+    let bx = (W - tw) / 2;
+    bs.forEach((b, i) => {
+      roundRect(ctx, bx, 1610, ws[i], 64, 32); ctx.fillStyle = 'rgba(255,211,107,.12)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,211,107,.5)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = INK; ctx.fillText(b, bx + ws[i] / 2, 1653); bx += ws[i] + gap;
+    });
+  }
+  // footer
+  ctx.fillStyle = GOLD; ctx.font = '700 58px CardInter, system-ui, sans-serif'; ctx.fillText('getyulduz.uz', W / 2, 1800);
+  ctx.fillStyle = MUTE; ctx.font = '400 34px CardInter, system-ui, sans-serif'; ctx.fillText('Sen ham xaritaga qoʻshil', W / 2, 1852);
+  return cv;
+}
+let cardUrl = null, cardFile = null;
+async function makeCard(id) {
+  $('cardModal').hidden = false; $('cardImg').hidden = true; $('cardNote').hidden = false; $('cardNote').textContent = 'Tayyorlanmoqda…';
+  for (const b of $('cardModal').querySelectorAll('.cardbtns > *')) b.hidden = true;
+  let data;
+  try { data = await api('/api/profiles/' + encodeURIComponent(id)); } catch { $('cardNote').textContent = 'Profil topilmadi.'; return; }
+  const cv = await drawCard(data);
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+  if (!blob) { $('cardNote').textContent = 'Rasmni yaratib boʻlmadi.'; return; }
+  if (cardUrl) URL.revokeObjectURL(cardUrl);
+  cardUrl = URL.createObjectURL(blob);
+  cardFile = new File([blob], 'getyulduz.png', { type: 'image/png' });
+  const p = data.profile, s = data.stats[0], d = DISTRICT.get(p.district);
+  const link = `${location.origin}/#p/${p.id}`;
+  const text = s ? `#${s.district.rank} ${s.kind} — ${d ? d.name : ''}da ✦ getYulduz xaritasida` : `${d ? d.name : ''} yulduzi ✦ getYulduz xaritasida`;
+  $('cardImg').src = cardUrl; $('cardImg').hidden = false; $('cardNote').hidden = true;
+  $('cardSave').href = cardUrl; $('cardSave').hidden = false;
+  $('cardTg').href = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`; $('cardTg').hidden = false;
+  $('cardShare').hidden = !(navigator.canShare && navigator.canShare({ files: [cardFile] }));
+  $('cardShare').dataset.text = text + '\n' + link;
+}
+$('cardShare').addEventListener('click', async () => {
+  try { await navigator.share({ files: [cardFile], text: $('cardShare').dataset.text }); } catch {}
+});
 
 /* ---------- tabs: map / rating ---------- */
 let tab = 'map';
@@ -631,11 +871,19 @@ function showTab(name, { push = true } = {}) {
 for (const a of document.querySelectorAll('[data-tab]')) a.addEventListener('click', (e) => { e.preventDefault(); showTab(a.dataset.tab); });
 
 /* ---------- rating ---------- */
-const rate = { kind: 'IELTS', region: '', district: '' };
+const MODES = ['people', 'districts', 'centres', 'week'];
+const rate = { mode: 'people', kind: 'IELTS', region: '', district: '', centre: null, sort: 'stars' };
 const KIND_NOTE = { IELTS: 'Umumiy ball (0–9)', CEFR: 'Daraja va ball', TOEIC: 'Ball (10–990)', TOPIK: 'Daraja (1–6)' };
-function ratingHash() { history.replaceState(null, '', '#reyting/' + [rate.kind, rate.region, rate.district].join('/').replace(/\/+$/, '')); }
+const AVG_NOTE = { IELTS: 'oʻrtacha ball', CEFR: 'oʻrtacha ball', TOEIC: 'oʻrtacha ball', TOPIK: 'oʻrtacha daraja' };
+// #reyting/<mode>/<kind>/<region>/<district>   (older links: #reyting/<kind>/<region>/<district>)
+function ratingHash() {
+  const parts = [rate.mode, rate.kind, rate.region, rate.mode === 'people' ? rate.district : ''];
+  history.replaceState(null, '', '#reyting/' + parts.join('/').replace(/\/+$/, ''));
+}
 function openRatingFromHash(h) {
-  const [, kind, region, district] = h.split('/');
+  const seg = h.split('/').slice(1);
+  if (MODES.includes(seg[0])) rate.mode = seg.shift();
+  const [kind, region, district] = seg;
   if (['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].includes(kind)) rate.kind = kind;
   if (DISTRICT.has(district)) { rate.district = district; rate.region = DISTRICT.get(district).r; }
   else if (REGION.has(region)) rate.region = region;
@@ -652,57 +900,151 @@ function fillDistricts() {
   $('rDistrict').disabled = !rate.region;
 }
 function drawFilters() {
+  for (const b of $('rModes').children) b.setAttribute('aria-selected', b.dataset.m === rate.mode);
   for (const b of $('rKinds').children) b.setAttribute('aria-checked', b.dataset.k === rate.kind);
+  for (const b of $('rSort').querySelectorAll('[data-s]')) b.setAttribute('aria-checked', b.dataset.s === rate.sort);
   if (!$('rRegion').options.length) fillRegions();
   $('rRegion').value = rate.region; fillDistricts(); $('rDistrict').value = rate.district;
+  const people = rate.mode === 'people';
+  $('rDistrictBox').hidden = !people;
+  $('rSort').hidden = !(rate.mode === 'districts' || rate.mode === 'centres');
+  $('rRegion').closest('label').hidden = rate.mode === 'week';
+  $('rCentre').hidden = !(people && rate.centre);
+  if (people && rate.centre) $('rCentre').innerHTML = `<span>🏫 ${esc(rate.centre.name)} oʻquvchilari</span><button type="button" aria-label="Filtrni olib tashlash">×</button>`;
 }
+$('rModes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  rate.mode = b.dataset.m; if (rate.mode !== 'people') { rate.district = ''; rate.centre = null; }
+  ratingHash(); loadRating();
+});
 $('rKinds').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; rate.kind = b.dataset.k; ratingHash(); loadRating(); });
 $('rRegion').addEventListener('change', () => { rate.region = $('rRegion').value; rate.district = ''; ratingHash(); loadRating(); });
 $('rDistrict').addEventListener('change', () => { rate.district = $('rDistrict').value; ratingHash(); loadRating(); });
+$('rSort').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; rate.sort = b.dataset.s; loadRating(); });
+$('rCentre').addEventListener('click', (e) => { if (e.target.closest('button')) { rate.centre = null; loadRating(); } });
 
 function scoreHTML(kind, r) {
-  const f = (v) => (v == null ? '' : String(v));
   if (kind === 'IELTS') {
-    const parts = [['L', r.l], ['R', r.r], ['W', r.w], ['S', r.s]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`);
-    return `<b>${f(r.overall)}</b>${parts.length ? `<small>${parts.join(' · ')}</small>` : ''}`;
+    const parts = [['L', r.l], ['R', r.r], ['W', r.w], ['S', r.s]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${band(kind, v)}`);
+    return `<b>${band(kind, r.overall)}</b>${parts.length ? `<small>${parts.join(' · ')}</small>` : ''}`;
   }
   if (kind === 'CEFR') return `<b>${esc(r.level || '—')}</b>${r.overall != null ? `<small>${r.overall} ball</small>` : ''}`;
   if (kind === 'TOPIK') return `<b>${r.level ? esc(r.level) + '-daraja' : '—'}</b>${r.overall != null ? `<small>${r.overall} ball</small>` : ''}`;
-  return `<b>${f(r.overall)}</b><small>/ 990</small>`;
+  return `<b>${r.overall ?? '—'}</b><small>/ 990</small>`;
 }
+const avgText = (kind, v) => (v == null ? '—' : kind === 'IELTS' ? Number(v).toFixed(1) : String(v));
 let ratingReq = 0, ratingT;
 function ratingSoon() { if (tab !== 'rating') return; clearTimeout(ratingT); ratingT = setTimeout(() => loadRating(true), 700); }
+
 async function loadRating(live) {
   drawFilters();
   const q = new URLSearchParams({ kind: rate.kind });
-  if (rate.district) q.set('district', rate.district); else if (rate.region) q.set('region', rate.region);
+  if (rate.mode === 'people' && rate.district) q.set('district', rate.district); else if (rate.region && rate.mode !== 'week') q.set('region', rate.region);
+  if (rate.mode === 'people' && rate.centre) q.set('centre', rate.centre.id);
+  if (rate.mode === 'districts' || rate.mode === 'centres') q.set('sort', rate.sort);
+  const path = { people: '/api/rating', districts: '/api/rating/districts', centres: '/api/rating/centres', week: '/api/rating/week' }[rate.mode];
   const n = ++ratingReq;
   if (!live) $('board').classList.add('loading');
   let data;
-  try { data = await api('/api/rating?' + q); } catch { $('rMeta').textContent = 'Reytingni yuklab boʻlmadi.'; $('board').classList.remove('loading'); return; }
+  try { data = await api(path + '?' + q); } catch { $('rMeta').textContent = 'Reytingni yuklab boʻlmadi.'; $('board').classList.remove('loading'); return; }
   if (n !== ratingReq) return;
   $('board').classList.remove('loading');
-  const scope = rate.district ? DISTRICT.get(rate.district).name : rate.region ? REGION.get(rate.region).name : 'Oʻzbekiston';
-  $('rMeta').innerHTML = `<b>${esc(scope)}</b> · ${data.total} ta ishtirokchi · <span>${KIND_NOTE[rate.kind]}</span>` +
-    (data.sample ? '<em class="sample">Hozircha haqiqiy natijalar yoʻq — quyida namuna maʼlumotlar.</em>' : '');
+  const scope = rate.region ? REGION.get(rate.region).name : 'Oʻzbekiston';
+  const sampleNote = data.sample ? '<em class="sample">Hozircha haqiqiy natijalar yoʻq — quyida namuna maʼlumotlar.</em>' : '';
   const old = new Map([...$('board').children].map((li) => [li.dataset.id, li.dataset.rank]));
-  $('board').innerHTML = data.rows.length ? data.rows.map((r) => {
-    const d = DISTRICT.get(r.district);
-    const mine = me && me.id === r.id;
-    const moved = live && old.size && old.get(r.id) !== String(r.rank) ? ' moved' : '';
-    return `<li data-id="${esc(r.id)}" data-rank="${r.rank}" class="${r.rank <= 3 ? 'top' + r.rank : ''}${mine ? ' me' : ''}${moved}">
-      <button type="button" data-person="${esc(r.id)}">
-        <span class="rk">${r.rank}</span>
-        <span class="who"><b>${esc(r.name)}${mine ? ' <i>Siz</i>' : ''}</b><small>${esc(d ? d.name : '')}${d && !rate.region ? ', ' + esc(REGION.get(d.r).name) : ''}${r.nickname ? ' · @' + esc(r.nickname) : ''}</small></span>
-        <span class="sc">${scoreHTML(rate.kind, r)}</span>
-      </button></li>`;
-  }).join('') : `<li class="none"><p>Bu yerda hali ${esc(rate.kind)} natijasi yoʻq.</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+  const moved = (id, rank) => (live && old.size && old.get(id) !== String(rank) ? ' moved' : '');
+  $('rDuel').hidden = true;
+  $('rAdmin').hidden = !(admin && rate.mode === 'centres');
+  if (admin && rate.mode === 'centres') loadCentreAdmin();
+
+  if (rate.mode === 'people' || rate.mode === 'week') {
+    const sinceIso = new Date(data.since + 5 * 3600_000).toISOString().slice(0, 10); // Tashkent date
+    const where = rate.mode === 'week' ? `Shu hafta · ${uzDate(sinceIso).replace(/ \d{4}$/, '')}dan beri`
+      : rate.district ? DISTRICT.get(rate.district).name : scope;
+    $('rMeta').innerHTML = `<b>${esc(where)}</b> · ${data.total} ta ishtirokchi · <span>${KIND_NOTE[rate.kind]}</span>` +
+      (rate.mode === 'week' ? '<em class="sample muted">Har dushanba eng yaxshilari @getyulduz kanalida eʼlon qilinadi.</em>' : sampleNote);
+    $('board').innerHTML = data.rows.length ? data.rows.map((r) => {
+      const d = DISTRICT.get(r.district), mine = me && me.id === r.id;
+      return `<li data-id="${esc(r.id)}" data-rank="${r.rank}" class="${r.rank <= 3 ? 'top' + r.rank : ''}${mine ? ' me' : ''}${moved(r.id, r.rank)}">
+        <button type="button" data-person="${esc(r.id)}">
+          <span class="rk">${r.rank}</span>
+          <span class="who"><b>${esc(r.name)}${mine ? ' <i>Siz</i>' : ''}</b><small>${esc(d ? d.name : '')}${d && !rate.region ? ', ' + esc(REGION.get(d.r).name) : ''}${r.nickname ? ' · @' + esc(r.nickname) : ''}</small></span>
+          <span class="sc">${scoreHTML(rate.kind, r)}</span>
+        </button></li>`;
+    }).join('') : `<li class="none"><p>${rate.mode === 'week' ? `Bu hafta hali yangi ${esc(rate.kind)} natijasi yoʻq.` : `Bu yerda hali ${esc(rate.kind)} natijasi yoʻq.`}</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+  } else {
+    const isD = rate.mode === 'districts';
+    const label = (r) => (isD ? DISTRICT.get(r.district)?.name || '' : r.name);
+    const sub = (r) => (isD ? (rate.region ? '' : REGION.get(r.region)?.name || '') : REGION.get(r.region)?.name || '');
+    $('rMeta').innerHTML = `<b>${esc(scope)}</b> · ${data.total} ta ${isD ? 'tuman va shahar' : 'markaz'} · <span>${esc(rate.kind)} egalari soni va ${AVG_NOTE[rate.kind]}</span>` + (isD ? sampleNote : '') +
+      (!isD && !data.total ? '<em class="sample muted">Markazlar profillarda “Qayerda tayyorlangansiz?” orqali qoʻshiladi.</em>' : '');
+    if (data.rows.length >= 2 && rate.sort === 'stars') {
+      const [a, b] = data.rows;
+      $('rDuel').hidden = false;
+      $('rDuel').innerHTML = `<div class="vs"><span><b>${esc(label(a))}</b><em>${a.stars} ✦</em></span><i>vs</i><span><b>${esc(label(b))}</b><em>${b.stars} ✦</em></span></div>
+        <p>${isD ? 'Doʻstlaringni chaqir — tumaningni yuqoriga olib chiq!' : 'Oʻquvchilaringizni chaqiring — markazingizni yuqoriga olib chiqing!'}</p>`;
+    }
+    $('board').innerHTML = data.rows.length ? data.rows.map((r) => {
+      const id = isD ? r.district : r.id;
+      const mineHere = isD && me && people.get(me.id)?.district === r.district;
+      return `<li data-id="${esc(id)}" data-rank="${r.rank}" class="grp ${r.rank <= 3 ? 'top' + r.rank : ''}${mineHere ? ' me' : ''}${moved(id, r.rank)}">
+        <button type="button" ${isD ? `data-gd="${esc(r.district)}"` : `data-gc="${esc(r.id)}" data-gcn="${esc(r.name)}"`}>
+          <span class="rk">${r.rank}</span>
+          <span class="who"><b>${esc(label(r))}${mineHere ? ' <i>Siz</i>' : ''}</b><small>${esc(sub(r))}</small></span>
+          <span class="sc"><b>${r.stars} ✦</b><small>${esc(AVG_NOTE[rate.kind])}: ${avgText(rate.kind, r.avg)}</small></span>
+        </button></li>`;
+    }).join('') : `<li class="none"><p>${isD ? `Hali ${esc(rate.kind)} natijalari yoʻq.` : 'Hali tasdiqlangan markazlar yoʻq.'}</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+  }
   if (live) { $('rLive').classList.remove('blink'); void $('rLive').offsetWidth; $('rLive').classList.add('blink'); }
 }
 $('board').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.person) openProfile(b.dataset.person);
+  else if (b.dataset.gd) { const d = DISTRICT.get(b.dataset.gd); Object.assign(rate, { mode: 'people', region: d.r, district: d.id, centre: null }); ratingHash(); loadRating(); scrollTo(0, 0); }
+  else if (b.dataset.gc) { Object.assign(rate, { mode: 'people', region: '', district: '', centre: { id: b.dataset.gc, name: b.dataset.gcn } }); ratingHash(); loadRating(); scrollTo(0, 0); }
   else if (b.hasAttribute('data-me-add')) me ? openProfile(me.id) : openAdd({ district: rate.district || undefined });
+});
+
+/* admin: review learning centres typed by users */
+let adminCentres = [];
+async function loadCentreAdmin() {
+  try { adminCentres = (await api('/api/admin/centres')).centres; } catch { $('rAdmin').hidden = true; return; }
+  const pending = adminCentres.filter((c) => c.status === 'pending');
+  const approved = adminCentres.filter((c) => c.status === 'approved');
+  const opts = (c) => approved.filter((a) => a.id !== c.id).sort((a, b) => (a.region === c.region ? -1 : 0) - (b.region === c.region ? -1 : 0) || a.name.localeCompare(b.name))
+    .map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${esc(REGION.get(a.region)?.name || '')}</option>`).join('');
+  $('rAdmin').innerHTML = `<h3>Moderator: markazlar <small>${pending.length} ta kutmoqda · ${approved.length} ta tasdiqlangan</small></h3>` +
+    (pending.length ? pending.map((c) => `<div class="arow" data-id="${esc(c.id)}">
+      <div><b>${esc(c.name)}</b><small>${esc(REGION.get(c.region)?.name || '')} · ${c.students} ta oʻquvchi</small></div>
+      <div class="abtns">
+        <button class="btn small" type="button" data-a="approve">Tasdiqlash</button>
+        <button class="btn small" type="button" data-a="rename">Nomi</button>
+        <button class="btn small" type="button" data-a="region">Viloyat</button>
+        ${approved.length ? `<select data-into aria-label="Qaysi markazga qoʻshish"><option value="">Birlashtirish…</option>${opts(c)}</select>` : ''}
+        <button class="btn small danger" type="button" data-a="delete">Oʻchirish</button>
+      </div></div>`).join('') : '<p class="muted">Kutayotgan markaz yoʻq.</p>') +
+    (approved.length ? `<details><summary>Tasdiqlanganlar (${approved.length})</summary>${approved.map((c) => `<div class="arow" data-id="${esc(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(REGION.get(c.region)?.name || '')} · ${c.students} ta</small></div>
+      <div class="abtns"><button class="btn small" type="button" data-a="rename">Nomi</button><select data-into aria-label="Birlashtirish"><option value="">Birlashtirish…</option>${opts(c)}</select><button class="btn small danger" type="button" data-a="delete">Oʻchirish</button></div></div>`).join('')}</details>` : '');
+}
+async function centreAction(id, body) {
+  try { await api('/api/admin/centres/' + id, { method: 'POST', json: body }); toast('Saqlandi.'); loadRating(); }
+  catch (e) { toast(e.code === 'centre_exists' ? 'Bunday markaz bor — “Birlashtirish”dan foydalaning.' : errText(e)); }
+}
+$('rAdmin').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, c = adminCentres.find((x) => x.id === id);
+  if (b.dataset.a === 'rename') { const name = prompt('Markaz nomi:', c.name); if (name && name.trim() !== c.name) centreAction(id, { action: 'rename', name }); }
+  else if (b.dataset.a === 'region') {
+    const list = AREAS.regions.map((r, i) => `${i + 1}. ${r.name}`).join('\n');
+    const k = prompt(`Viloyat raqami:\n${list}`, String(AREAS.regions.findIndex((r) => r.id === c.region) + 1));
+    const r = AREAS.regions[Number(k) - 1]; if (r && r.id !== c.region) centreAction(id, { action: 'region', region: r.id });
+  } else if (b.dataset.a === 'delete') { if (confirm(`“${c.name}” oʻchirilsinmi? Oʻquvchilar profili qoladi, faqat markazsiz.`)) centreAction(id, { action: 'delete' }); }
+  else centreAction(id, { action: b.dataset.a });
+});
+$('rAdmin').addEventListener('change', (e) => {
+  const s = e.target.closest('[data-into]'); if (!s || !s.value) return;
+  const id = s.closest('[data-id]').dataset.id, c = adminCentres.find((x) => x.id === id), into = adminCentres.find((x) => x.id === s.value);
+  if (confirm(`“${c.name}” → “${into.name}” ga qoʻshilsinmi? (${c.students} ta oʻquvchi koʻchadi)`)) centreAction(id, { action: 'merge', into: into.id }); else s.value = '';
 });
 
 /* ---------- admin ---------- */
@@ -714,6 +1056,19 @@ $('adminForm').addEventListener('submit', async (e) => {
   if (!r.admin) { setAdmin(''); $('adminErr').textContent = 'Token notoʻgʻri.'; return; }
   $('adminModal').hidden = true; toast('Moderator rejimi yoqildi.');
 });
+
+function routeHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const m = h.match(/^edit=([\w-]+)\.([\w-]+)$/);
+  if (m) { me = { id: m[1], token: m[2] }; store.set('me', me); updateMe(); history.replaceState(null, '', location.pathname); openAdd({ edit: m[1] }); }
+  else if (h === 'add') { history.replaceState(null, '', location.pathname); openAdd(); }
+  else if (h === 'admin') { history.replaceState(null, '', location.pathname); $('adminModal').hidden = false; }
+  else if (h === 'reyting' || h.startsWith('reyting/')) openRatingFromHash(h);
+  else if (h.startsWith('p/') && /^[\w-]{6,40}$/.test(h.slice(2))) openProfile(h.slice(2));
+  else if (h.startsWith('t/') && DISTRICT.has(h.slice(2))) go({ level: 'district', region: DISTRICT.get(h.slice(2)).r, district: h.slice(2) }, { push: false });
+  else if (h.startsWith('v/') && REGION.has(h.slice(2))) go({ level: 'region', region: h.slice(2) }, { push: false });
+}
+addEventListener('hashchange', () => { if (AREAS) routeHash(); });
 
 /* ---------- start ---------- */
 async function start() {
@@ -730,14 +1085,7 @@ async function start() {
   updateMe();
   connect();
 
-  const h = decodeURIComponent(location.hash.slice(1));
-  const m = h.match(/^edit=([\w-]+)\.([\w-]+)$/);
-  if (m) { me = { id: m[1], token: m[2] }; store.set('me', me); updateMe(); history.replaceState(null, '', location.pathname); openAdd({ edit: m[1] }); }
-  else if (h === 'add') { history.replaceState(null, '', location.pathname); openAdd(); }
-  else if (h === 'admin') { history.replaceState(null, '', location.pathname); $('adminModal').hidden = false; }
-  else if (h === 'reyting' || h.startsWith('reyting/')) openRatingFromHash(h);
-  else if (h.startsWith('t/') && DISTRICT.has(h.slice(2))) go({ level: 'district', region: DISTRICT.get(h.slice(2)).r, district: h.slice(2) }, { push: false });
-  else if (h.startsWith('v/') && REGION.has(h.slice(2))) go({ level: 'region', region: h.slice(2) }, { push: false });
+  routeHash();
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

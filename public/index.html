@@ -9,7 +9,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=20261219-0227">
+<link rel="stylesheet" href="/app.css?v=20261219-0306">
 </head>
 <body>
 <header class="top">
@@ -55,6 +55,12 @@
     <h1 id="rTitle">Reyting</h1>
     <span class="livebadge" id="rLive"><span class="dot"></span>jonli</span>
   </div>
+  <div class="modes" id="rModes" role="tablist" aria-label="Reyting turi">
+    <button type="button" role="tab" data-m="people">Odamlar</button>
+    <button type="button" role="tab" data-m="districts">Shahar jangi</button>
+    <button type="button" role="tab" data-m="centres">Markazlar</button>
+    <button type="button" role="tab" data-m="week">Hafta</button>
+  </div>
   <div class="kinds" id="rKinds" role="radiogroup" aria-label="Sertifikat turi">
     <button type="button" role="radio" data-k="IELTS">IELTS</button>
     <button type="button" role="radio" data-k="CEFR">CEFR</button>
@@ -63,8 +69,15 @@
   </div>
   <div class="rfilters">
     <label><span>Viloyat</span><select id="rRegion"></select></label>
-    <label><span>Tuman / shahar</span><select id="rDistrict"></select></label>
+    <label id="rDistrictBox"><span>Tuman / shahar</span><select id="rDistrict"></select></label>
+    <div class="sortseg" id="rSort" role="radiogroup" aria-label="Saralash" hidden>
+      <span>Saralash</span>
+      <div><button type="button" role="radio" data-s="stars">Soni</button><button type="button" role="radio" data-s="avg">Oʻrtacha ball</button></div>
+    </div>
   </div>
+  <div class="centrechip" id="rCentre" hidden></div>
+  <div class="duel" id="rDuel" hidden></div>
+  <div class="adminbox" id="rAdmin" hidden></div>
   <p class="rmeta" id="rMeta"></p>
   <ol class="board" id="board"></ol>
  </section>
@@ -97,6 +110,7 @@
       <div id="certs"></div>
       <div class="row">
         <button class="link" type="button" id="manualCert">+ Ballarni qoʻlda kiritish</button>
+        <button class="link goal-link" type="button" id="goalCert">🎯 Hali topshirmadim — maqsad qoʻyaman</button>
       </div>
     </section>
 
@@ -108,6 +122,11 @@
           <button type="button" data-v="instagram">Instagram</button><button type="button" data-v="telegram">Telegram</button><button type="button" data-v="other">Boshqa</button>
         </div>
         <input id="fNick" maxlength="32" autocomplete="off" placeholder="@username (ixtiyoriy)">
+      </div>
+      <div class="field"><span>Qayerda tayyorlangansiz? <small>(ixtiyoriy)</small></span>
+        <input id="fCentre" maxlength="60" autocomplete="off" placeholder="Oʻquv markazi nomi">
+        <div class="places" id="centreList" role="listbox"></div>
+        <div class="chosen" id="centreChosen" hidden></div>
       </div>
     </section>
 
@@ -123,6 +142,7 @@
       <h2>Siz endi xaritadasiz ✦</h2>
       <p>Profilingizni keyin tahrirlash uchun bu havolani saqlab qoʻying. U shu qurilmada ham eslab qolindi.</p>
       <div class="copyrow"><input id="editLink" readonly aria-label="Tahrirlash havolasi"><button class="btn" type="button" id="copyLink">Nusxa</button></div>
+      <button class="btn gold wide card-cta" type="button" id="doneCard">📸 Reyting kartangizni oling</button>
     </section>
 
     <p class="err" id="addErr" role="alert"></p>
@@ -143,7 +163,21 @@
   </form>
 </div>
 
+<div class="modal" id="cardModal" hidden role="dialog" aria-modal="true" aria-labelledby="cardTitle">
+  <div class="card cardbox">
+    <button class="x" type="button" data-close-modal aria-label="Yopish">×</button>
+    <h2 id="cardTitle">Reyting kartangiz</h2>
+    <p class="note" id="cardNote">Tayyorlanmoqda…</p>
+    <img id="cardImg" alt="Reyting kartasi" hidden>
+    <div class="cardbtns">
+      <button class="btn gold" type="button" id="cardShare">Ulashish</button>
+      <a class="btn" id="cardSave" download="getyulduz.png">Rasmni saqlash</a>
+      <a class="btn" id="cardTg" target="_blank" rel="noopener">Telegram</a>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
-<script type="module" src="/app.js?v=20261219-0227"></script>
+<script type="module" src="/app.js?v=20261219-0306"></script>
 </body>
 </html>

@@ -18,12 +18,17 @@ const { HttpError, json, isAdmin } = await import('./lib.js');
 const { stream, broadcast, onlineCount } = await import('./live.js');
 const { mountProfiles } = await import('./profiles.js');
 const { mountWaitlist } = await import('./waitlist.js');
+const { mountCentres } = await import('./centres.js');
+const { mountRating } = await import('./rating.js');
+const { telegramEnabled } = await import('./telegram.js');
 
 const routes = [];
 const route = (method, re, fn) => routes.push({ method, re, fn });
 
 mountProfiles(route);
 mountWaitlist(route);
+mountCentres(route);
+mountRating(route);
 route('GET', /^\/api\/live$/, (req, res, m, url) => stream(req, res, url));
 await import('./files.js'); // checks the Supabase Storage settings at start
 route('GET', /^\/api\/health$/, async (req, res) => {
@@ -91,4 +96,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 const PORT = Number(process.env.PORT || 3000);
-server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}  (AI reading: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'off'}, admin: ${process.env.ADMIN_TOKEN ? 'on' : 'off'}, data: Supabase)`));
+server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}  (AI reading: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'off'}, admin: ${process.env.ADMIN_TOKEN ? 'on' : 'off'}, telegram: ${telegramEnabled() ? 'on' : 'off'}, data: Supabase)`));

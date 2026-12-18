@@ -21,9 +21,26 @@ const SCHEMA = [
     id TEXT PRIMARY KEY, product TEXT NOT NULL, name TEXT NOT NULL, contact TEXT NOT NULL,
     size TEXT, created_at BIGINT NOT NULL, UNIQUE (product, contact))`,
   `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS demo INTEGER NOT NULL DEFAULT 0`,
+  // Learning centres: a shared list. New names wait as 'pending' until an admin approves or merges them.
+  // `key` is the name with filler words removed ("Registan LC" = "Registan oʻquv markazi" = "registan");
+  // the same key in another region is a different branch.
+  `CREATE TABLE IF NOT EXISTS centres (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, region_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', created_at BIGINT NOT NULL, UNIQUE (key, region_id))`,
+  `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS centre_id TEXT REFERENCES centres(id) ON DELETE SET NULL`,
+  `CREATE INDEX IF NOT EXISTS profiles_centre ON profiles(centre_id)`,
+  // goal = 1: a target the person is preparing for (dim star), not a result.
+  `ALTER TABLE certificates ADD COLUMN IF NOT EXISTS goal INTEGER NOT NULL DEFAULT 0`,
+  `CREATE INDEX IF NOT EXISTS certs_created ON certificates(created_at)`,
+  // One 👏 per browser per profile.
+  `CREATE TABLE IF NOT EXISTS claps (
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device TEXT NOT NULL,
+    created_at BIGINT NOT NULL, PRIMARY KEY (profile_id, device))`,
+  // Small key/value store (e.g. which week's "Hafta yulduzlari" was already posted).
+  `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // Supabase also exposes tables through its public Data API. Row-level security with no policies closes that;
   // this server connects as the table owner, which is not affected.
-  ...['profiles', 'uploads', 'certificates', 'waitlist'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
+  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
 ];
 
 const URL_ = process.env.DATABASE_URL;
@@ -35,7 +52,7 @@ if (!URL_) {
 const { default: pg } = await import('pg');
 pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v))); // BIGINT/COUNT -> number
 const local = /@(localhost|127\.0\.0\.1)[:/]/.test(URL_); // only for local tests
-const pool = new pg.Pool({ connectionString: URL_, max: 5, ssl: local ? false : { rejectUnauthorized: false } });
+const pool = new pg.Pool({ connectionString: URL_, max: Number(process.env.DB_POOL_MAX) || 5, ssl: local ? false : { rejectUnauthorized: false } });
 pool.on('error', (e) => console.warn('db:', e.message));
 
 const toPg = (sql) => { let i = 0; return sql.replace(/\?/g, () => '$' + ++i); };

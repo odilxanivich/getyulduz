@@ -269,3 +269,85 @@ input:not([type=checkbox]),select{height:44px;border-radius:10px;border:1px soli
   #mapView{display:flex;flex-direction:column;min-height:calc(100dvh - 64px - 80px - env(safe-area-inset-bottom))}
   #mapView .mapwrap{margin-block:auto;padding-bottom:28px}
 }
+
+/* ---------- belonging features ---------- */
+/* "Yangi yulduz": the district (and its region) glows gold for everyone online */
+.region.pulse,.district.pulse{animation:pulseGold 3s ease-out}
+@keyframes pulseGold{0%,20%{fill:rgb(255 211 107/.5);stroke:var(--gold)}}
+/* people still preparing: a dim star until the result is added */
+.star.goal{fill:none;stroke:#cfd6e4;stroke-width:1;vector-effect:non-scaling-stroke;opacity:.6;animation:none}
+.star.goal.me{stroke:var(--gold)}
+.muted{color:var(--mute)}
+.btn.small{height:34px;padding:0 10px;font-size:13px;border-radius:9px}
+.btn.wide{width:100%}
+.link.inline{padding:0;font-weight:600;text-align:left}
+.link.inline:disabled{color:var(--ink);cursor:default}
+
+/* profile card extras */
+.badges{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px 0}
+.badge{border:1px solid #5a4a22;background:#1e1a10;color:#f3dfa9;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
+.goals{padding:4px 16px 12px;display:grid;gap:6px}
+.goalrow{border:1px dashed #4a5163;border-radius:10px;padding:8px 12px;color:var(--gray3);font-size:14px}
+.goalrow b{color:var(--ink)}
+.social{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:12px}
+.clap{min-width:84px;font-size:16px}
+.clap .n{font-variant-numeric:tabular-nums}
+.clap.done{border-color:var(--gold);color:var(--gold);opacity:1}
+.clap:disabled{cursor:default}
+
+/* add flow */
+.goal-link{display:block;margin-top:2px}
+.cert.goal{border-style:dashed;border-color:#5a4a22;background:#14130e}
+.goaltag{color:var(--gold);font-size:14px}
+.cert .hint{color:var(--mute);font-size:12px}
+.field small{color:var(--dim)}
+.card-cta{margin-top:14px}
+#centreChosen .link{display:block;padding:6px 0 0}
+
+/* rank card modal */
+.cardbox{width:min(440px,100%);display:grid;gap:12px}
+.cardbox h2{margin:4px 0 0}
+#cardImg{width:100%;max-height:62vh;object-fit:contain;border-radius:14px;border:1px solid var(--line2);background:#05060a}
+.cardbtns{display:flex;gap:8px;flex-wrap:wrap}
+.cardbtns>*{flex:1;display:grid;place-items:center;text-decoration:none;color:inherit}
+.cardbtns .btn.gold{color:#1a1405}
+
+/* rating: modes, sort, centre filter, duel, admin */
+.modes{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 10px;padding-bottom:2px}
+.modes::-webkit-scrollbar{display:none}
+.modes button{flex:none;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:var(--panel);color:var(--mute);font-weight:600;cursor:pointer}
+.modes button[aria-selected=true]{color:var(--ink);border-color:var(--ink);background:var(--panel2)}
+.sortseg{display:grid;gap:4px}
+.sortseg>span{font-size:13px;color:var(--mute)}
+.sortseg>div{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);height:44px}
+.sortseg button{border:0;border-radius:7px;background:none;color:var(--mute);font-weight:600;cursor:pointer;font-size:14px}
+.sortseg button[aria-checked=true]{background:var(--panel2);color:var(--ink)}
+.centrechip{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:8px 8px 8px 14px;border:1px solid var(--gold);border-radius:12px;background:#1b1a14;font-weight:600}
+.centrechip button{width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-size:18px;line-height:1}
+.duel{margin-top:14px;padding:14px;border:1px solid #4d4020;border-radius:16px;background:linear-gradient(135deg,#1b170c,#0d1018);text-align:center}
+.duel .vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.duel .vs span{display:grid;min-width:0}
+.duel .vs b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.duel .vs em{font-style:normal;color:var(--gold);font-size:24px;font-weight:800}
+.duel .vs i{font-style:normal;font-weight:800;color:var(--mute);letter-spacing:.1em}
+.duel p{margin:8px 0 0;color:var(--mute);font-size:14px}
+.adminbox{margin-top:14px;padding:12px;border:1px dashed var(--bad);border-radius:14px;display:grid;gap:8px}
+.adminbox h3{margin:0;font-size:15px}
+.adminbox h3 small{color:var(--mute);font-weight:500}
+.arow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.arow>div:first-child{display:grid}
+.arow small{color:var(--mute)}
+.abtns{display:flex;flex-wrap:wrap;gap:6px}
+.abtns select{height:34px;width:auto;font-size:13px;padding:0 8px}
+.adminbox summary{cursor:pointer;color:var(--mute);padding:4px 0}
+.sc b{white-space:nowrap}
+@media(max-width:760px){
+  .rfilters:has(#rSort:not([hidden])){grid-template-columns:1fr}
+  .duel .vs em{font-size:20px}
+}
+@media(max-width:760px){
+  .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .modes button{padding:0 4px;font-size:13px}
+  .board li.grp .sc small{display:block}
+}
+.rmeta .sample.muted{color:var(--mute)}
