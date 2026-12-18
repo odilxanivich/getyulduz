@@ -1,6 +1,6 @@
 node_modules/
 .env
 .backup/
-data/
+/data/
 fix.sh
 *.zip
