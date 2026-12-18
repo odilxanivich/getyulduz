@@ -322,8 +322,13 @@ $('map').addEventListener('click', (e) => {
 addEventListener('resize', sizeMarks);
 
 /* ---------- side sheet ---------- */
-function openSheet(html) { $('sheetBody').innerHTML = html; $('sheet').hidden = false; }
-function closeSheet() { $('sheet').hidden = true; }
+let mineOpen = false;
+function markNav() {
+  for (const a of document.querySelectorAll('[data-tab]')) { if (!mineOpen && a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  if (mineOpen) $('meTab').setAttribute('aria-current', 'page'); else $('meTab').removeAttribute('aria-current');
+}
+function openSheet(html, mine = false) { $('sheetBody').innerHTML = html; $('sheet').hidden = false; mineOpen = mine; markNav(); }
+function closeSheet() { $('sheet').hidden = true; if (mineOpen) { mineOpen = false; markNav(); } }
 document.querySelector('[data-close-sheet]').addEventListener('click', () => {
   closeSheet();
   if (tab === 'map' && view.level === 'district') go({ level: 'region', region: view.region });
@@ -388,7 +393,7 @@ async function openProfile(id) {
       <div class="stat"><span>${esc(regionName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.region.rank} / ${s.region.of}</b></div>
       <div class="stat"><span>Oʻzbekiston: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.country.rank} / ${s.country.of}</b></div>`).join('')}</div>` : ''}
   </div>
-  ${mine || admin ? `<div class="mine">${mine ? `<button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button>` : ''}${admin && files ? `<button class="btn" type="button" data-file="${esc(p.id)}">Faylni koʻrish</button>` : ''}<button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`);
+  ${mine || admin ? `<div class="mine">${mine ? `<button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button>` : ''}${admin && files ? `<button class="btn" type="button" data-file="${esc(p.id)}">Faylni koʻrish</button>` : ''}<button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
 async function removeProfile(id) {
   if (!$('sheet').querySelector('.mine').dataset.sure) {
@@ -588,14 +593,7 @@ function upsert(p, flash) {
   liveStats();
 }
 let online = 0;
-// Phones: under the map, every region with its star count (the map alone is small there).
-function drawRegionList() {
-  const rows = AREAS.regions.map((r) => [r, countIn('region', r.id)]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name));
-  $('regionList').innerHTML = `<h2>Viloyatlar</h2><ul class="list">${rows.map(([r, n]) => `<li><button type="button" data-region="${esc(r.id)}"><span>${esc(r.name)}</span><span class="${n ? 'n' : ''}">${n || ''}</span></button></li>`).join('')}</ul>`;
-}
-$('regionList').addEventListener('click', (e) => { const b = e.target.closest('[data-region]'); if (b) { go({ level: 'region', region: b.dataset.region }); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); } });
-function liveStats() {
-  if (AREAS) drawRegionList(); $('liveStats').textContent = `${online} onlayn · ${people.size} yulduz`; }
+function liveStats() { $('liveStats').textContent = `${online} onlayn · ${people.size} yulduz`; }
 const phone = matchMedia('(max-width: 820px)');
 function feed(html) {
   const li = document.createElement('li'); li.innerHTML = html;
@@ -625,8 +623,7 @@ function showTab(name, { push = true } = {}) {
   tab = name;
   $('mapView').hidden = name !== 'map';
   $('ratingView').hidden = name !== 'rating';
-  for (const a of document.querySelectorAll('[data-tab]')) { if (a.dataset.tab === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  closeSheet(); hideTip();
+  closeSheet(); hideTip(); markNav();
   if (name === 'rating') { loadRating(); if (push) ratingHash(); window.scrollTo(0, 0); }
   else if (push) history.replaceState(null, '', view.district ? '#t/' + view.district : view.region ? '#v/' + view.region : location.pathname);
   if (name === 'map') requestAnimationFrame(sizeMarks);
