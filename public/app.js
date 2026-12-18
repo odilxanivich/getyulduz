@@ -585,7 +585,9 @@ function feed(html) {
   while ($('feed').children.length > 4) $('feed').lastChild.remove();
 }
 function connect() {
-  const es = new EventSource('/api/live');
+  let d = null;
+  try { d = localStorage.getItem('device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('device', d); } } catch {}
+  const es = new EventSource('/api/live' + (d ? '?d=' + d : ''));
   es.addEventListener('online', (e) => { online = JSON.parse(e.data).n; liveStats(); });
   es.addEventListener('star', (e) => {
     const p = JSON.parse(e.data);

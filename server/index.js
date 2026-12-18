@@ -1,4 +1,4 @@
-// Entry point: zero-dependency HTTP server (Node 22.13+). Serves the PWA and the JSON API.
+// Entry point: HTTP server (Node 22+). Serves the PWA and the JSON API.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ const route = (method, re, fn) => routes.push({ method, re, fn });
 
 mountProfiles(route);
 mountWaitlist(route);
-route('GET', /^\/api\/live$/, (req, res) => stream(req, res));
+route('GET', /^\/api\/live$/, (req, res, m, url) => stream(req, res, url));
 await import('./files.js'); // checks the Supabase Storage settings at start
 route('GET', /^\/api\/health$/, async (req, res) => {
   let database = 'ok';
@@ -59,8 +59,16 @@ function serveStatic(req, res, urlPath) {
   return true;
 }
 
+// PUBLIC_URL=https://getyulduz.uz -> visits on any other host (e.g. getyulduz.onrender.com) are sent there.
+const SITE = (() => { try { return process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL) : null; } catch { return null; } })();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  const host = String(req.headers.host || '').toLowerCase();
+  if (SITE && host && host !== SITE.host && !host.startsWith('localhost') && !host.startsWith('127.') && url.pathname !== '/api/health') {
+    res.writeHead(301, { location: SITE.origin + req.url, 'cache-control': 'no-store' });
+    return res.end();
+  }
   try {
     if (url.pathname.startsWith('/api/')) {
       for (const r of routes) {

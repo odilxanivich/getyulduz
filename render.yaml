@@ -12,6 +12,8 @@ services:
     envVars:
       - key: TRUST_PROXY
         value: "1"
+      - key: PUBLIC_URL
+        value: https://getyulduz.uz
       - key: ADMIN_TOKEN
         generateValue: true
       - key: DATABASE_URL
