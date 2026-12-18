@@ -9,21 +9,25 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=20261219-0152">
+<link rel="stylesheet" href="/app.css?v=20261219-0214">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#" data-home aria-label="Bosh sahifa"><span class="mark" aria-hidden="true">✦</span><b id="appName">get<span class="y">Yulduz</span></b></a>
+  <nav class="tabs" aria-label="Boʻlimlar">
+    <a href="#" data-tab="map" aria-current="page">Xarita</a>
+    <a href="#reyting" data-tab="rating">Reyting</a>
+  </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Qidirish: ism, username yoki shahar" autocomplete="off" aria-label="Qidirish">
+    <input id="q" type="search" placeholder="Ism, username yoki shahar" autocomplete="off" aria-label="Qidirish">
     <div class="results" id="results" hidden role="listbox"></div>
   </div>
   <a class="star-btn" id="infoBtn" href="/about" aria-label="getYulduz haqida" title="getYulduz haqida"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.6 6.4 6.9.5-5.3 4.4 1.7 6.7L12 16.8l-5.9 3.7 1.7-6.7-5.3-4.4 6.9-.5z"/></svg></a>
-  <button class="btn ghost" id="meBtn" type="button" hidden>Mening profilim</button>
-  <button class="btn gold" id="addBtn" type="button"><span class="long">✦ Yulduzingizni qoʻshing</span><span class="short">✦ Qoʻshish</span></button>
+  <button class="btn gold" id="addBtn" type="button" data-me-action>✦ Yulduzingizni qoʻshing</button>
 </header>
 
 <main class="stage">
+ <section id="mapView">
   <nav class="crumbs" id="crumbs" aria-label="Joylashuv"></nav>
   <div class="mapwrap" id="mapwrap">
     <svg id="map" role="img" aria-label="Oʻzbekiston xaritasi" preserveAspectRatio="xMidYMid meet">
@@ -44,7 +48,35 @@
     </aside>
     <div class="tip" id="tip" hidden></div>
   </div>
+  <div class="regionlist" id="regionList"></div>
+ </section>
+
+ <section class="rating" id="ratingView" hidden aria-labelledby="rTitle">
+  <div class="rhead">
+    <h1 id="rTitle">Reyting</h1>
+    <span class="livebadge" id="rLive"><span class="dot"></span>jonli</span>
+  </div>
+  <div class="kinds" id="rKinds" role="radiogroup" aria-label="Sertifikat turi">
+    <button type="button" role="radio" data-k="IELTS">IELTS</button>
+    <button type="button" role="radio" data-k="CEFR">CEFR</button>
+    <button type="button" role="radio" data-k="TOEIC">TOEIC</button>
+    <button type="button" role="radio" data-k="TOPIK">TOPIK</button>
+  </div>
+  <div class="rfilters">
+    <label><span>Viloyat</span><select id="rRegion"></select></label>
+    <label><span>Tuman / shahar</span><select id="rDistrict"></select></label>
+  </div>
+  <p class="rmeta" id="rMeta"></p>
+  <ol class="board" id="board"></ol>
+ </section>
 </main>
+
+<nav class="bottom" aria-label="Asosiy menyu">
+  <a href="#" data-tab="map" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Xarita</a>
+  <a href="#reyting" data-tab="rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Reyting</a>
+  <button type="button" class="act" data-me-action><span class="plus" aria-hidden="true">✦</span><span class="lbl">Qoʻshish</span></button>
+  <a href="/about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>Haqida</a>
+</nav>
 
 <aside class="sheet" id="sheet" hidden aria-live="polite">
   <button class="x" type="button" data-close-sheet aria-label="Yopish">×</button>
@@ -114,6 +146,6 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
-<script type="module" src="/app.js?v=20261219-0152"></script>
+<script type="module" src="/app.js?v=20261219-0214"></script>
 </body>
 </html>

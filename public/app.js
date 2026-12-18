@@ -286,6 +286,7 @@ function hideTip() { $('tip').hidden = true; }
 
 /* ---------- navigation ---------- */
 function go(next, { push = true } = {}) {
+  if (tab !== 'map') showTab('map', { push: false });
   view = { level: next.level, region: next.region || null, district: next.district || null };
   hideTip();
   for (const p of $('regions').children) {
@@ -314,7 +315,7 @@ $('crumbs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lv]'); if (!b) return;
   go(b.dataset.lv === 'country' ? { level: 'country' } : { level: 'region', region: view.region });
 });
-document.querySelector('[data-home]').addEventListener('click', (e) => { e.preventDefault(); go({ level: 'country' }); });
+document.querySelector('[data-home]').addEventListener('click', (e) => { e.preventDefault(); closeSheet(); go({ level: 'country' }); });
 $('map').addEventListener('click', (e) => {
   if (e.target === $('map') && view.level !== 'country') go(view.level === 'district' ? { level: 'region', region: view.region } : { level: 'country' });
 });
@@ -325,7 +326,7 @@ function openSheet(html) { $('sheetBody').innerHTML = html; $('sheet').hidden = 
 function closeSheet() { $('sheet').hidden = true; }
 document.querySelector('[data-close-sheet]').addEventListener('click', () => {
   closeSheet();
-  if (view.level === 'district') go({ level: 'region', region: view.region });
+  if (tab === 'map' && view.level === 'district') go({ level: 'region', region: view.region });
 });
 
 function personRow(p) {
@@ -360,6 +361,7 @@ $('sheet').addEventListener('click', async (e) => {
   else if (b.dataset.edit) openAdd({ edit: b.dataset.edit });
   else if (b.dataset.remove) removeProfile(b.dataset.remove);
   else if (b.dataset.file) viewFile(b.dataset.file);
+  else if (b.dataset.onmap) { const id = b.dataset.onmap; showTab('map'); openProfile(id); }
 });
 
 function place(p, full) {
@@ -370,14 +372,14 @@ async function openProfile(id) {
   let data;
   try { data = await api('/api/profiles/' + encodeURIComponent(id)); } catch { return toast('Profil topilmadi.'); }
   const p = data.profile, mine = me && me.id === p.id;
-  if (view.district !== p.district) go({ level: 'district', region: p.region, district: p.district });
+  if (tab === 'map' && view.district !== p.district) go({ level: 'district', region: p.region, district: p.district });
   const kinds = [...new Set(p.certs.map((c) => c.kind))];
   const files = p.certs.filter((c) => c.file).length;
   const nick = p.nickname ? `@${esc(p.nickname)}${p.platform && p.platform !== 'other' ? ` <small style="color:var(--gray3)">· ${p.platform === 'instagram' ? 'Instagram' : 'Telegram'}</small>` : ''}` : '—';
   const regionName = REGION.get(p.region)?.name || '';
   openSheet(`<div class="pcard">
     <div class="proof">${p.demo ? `<div><b>Namuna profil</b>Haqiqiy foydalanuvchi emas — sayt qanday ishlashini koʻrsatish uchun</div>` : files ? `<div><b>✓ Sertifikat yuklangan</b>Fayl yopiq: faqat moderator koʻradi</div>` : `<div><b>Sertifikat fayli yoʻq</b>Ballar egasi tomonidan kiritilgan</div>`}</div>
-    <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}</dd></dl>
+    <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}${tab !== 'map' ? ` <button class="link" type="button" data-onmap="${esc(p.id)}">Xaritada →</button>` : ''}</dd></dl>
     <div class="sep"></div>
     ${p.certs.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>
     ${p.certs.map((c) => `<div class="scores">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + c.overall : ''}` : c.overall], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]].filter(([, v], i) => i === 0 || v != null).slice(0, 4).map(([k, v]) => `<div><b>${esc(v ?? '—')}</b>${esc(k === 'Umumiy' ? (KIND_NAME[c.kind] || c.kind) : k)}</div>`).join('')}</div>`).join('')}`
@@ -395,7 +397,7 @@ async function removeProfile(id) {
   }
   try {
     await api('/api/profiles/' + id, { method: 'DELETE', headers: me && me.id === id ? { 'x-edit-token': me.token } : {} });
-    if (me && me.id === id) { me = null; store.del('me'); $('meBtn').hidden = true; }
+    if (me && me.id === id) { me = null; store.del('me'); updateMe(); }
     people.delete(id); drawStars(); closeSheet(); toast('Profil oʻchirildi.');
   } catch (e) { toast(errText(e)); }
 }
@@ -525,8 +527,16 @@ async function openAdd({ district, edit } = {}) {
   drawCerts(); drawPlatform(); stepTo(1);
   $('addModal').hidden = false;
 }
-$('addBtn').addEventListener('click', () => (me ? openAdd({ edit: me.id }) : openAdd()));
-$('meBtn').addEventListener('click', () => me && openProfile(me.id));
+// The gold button: "add yourself" before you have a profile, "my profile" after.
+function updateMe() {
+  for (const b of document.querySelectorAll('[data-me-action]')) {
+    const lbl = b.querySelector('.lbl');
+    if (lbl) lbl.textContent = me ? 'Profilim' : 'Qoʻshish';
+    else b.textContent = me ? '✦ Mening profilim' : '✦ Yulduzingizni qoʻshing';
+    b.classList.toggle('has-me', !!me);
+  }
+}
+for (const b of document.querySelectorAll('[data-me-action]')) b.addEventListener('click', () => (me ? openProfile(me.id) : openAdd()));
 $('back').addEventListener('click', () => stepTo(Math.max(1, add.step - 1)));
 for (const b of document.querySelectorAll('[data-close-modal]')) b.addEventListener('click', () => (b.closest('.modal').hidden = true));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const m of document.querySelectorAll('.modal')) m.hidden = true; });
@@ -557,7 +567,7 @@ $('addForm').addEventListener('submit', async (e) => {
         upsert(r.profile); $('addModal').hidden = true; toast('Saqlandi.'); openProfile(add.edit);
       } else {
         const r = await api('/api/profiles', { method: 'POST', json: body });
-        me = { id: r.id, token: r.token }; store.set('me', me); $('meBtn').hidden = false;
+        me = { id: r.id, token: r.token }; store.set('me', me); updateMe();
         upsert(r.profile, true);
         $('editLink').value = `${location.origin}/#edit=${r.id}.${r.token}`;
         stepTo(4);
@@ -578,9 +588,18 @@ function upsert(p, flash) {
   liveStats();
 }
 let online = 0;
-function liveStats() { $('liveStats').textContent = `${online} onlayn · ${people.size} yulduz`; }
+// Phones: under the map, every region with its star count (the map alone is small there).
+function drawRegionList() {
+  const rows = AREAS.regions.map((r) => [r, countIn('region', r.id)]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name));
+  $('regionList').innerHTML = `<h2>Viloyatlar</h2><ul class="list">${rows.map(([r, n]) => `<li><button type="button" data-region="${esc(r.id)}"><span>${esc(r.name)}</span><span class="${n ? 'n' : ''}">${n || ''}</span></button></li>`).join('')}</ul>`;
+}
+$('regionList').addEventListener('click', (e) => { const b = e.target.closest('[data-region]'); if (b) { go({ level: 'region', region: b.dataset.region }); scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); } });
+function liveStats() {
+  if (AREAS) drawRegionList(); $('liveStats').textContent = `${online} onlayn · ${people.size} yulduz`; }
+const phone = matchMedia('(max-width: 820px)');
 function feed(html) {
   const li = document.createElement('li'); li.innerHTML = html;
+  if (phone.matches && tab === 'map') toast('✦ ' + li.textContent); // the panel is hidden on phones
   $('feed').prepend(li);
   while ($('feed').children.length > 4) $('feed').lastChild.remove();
 }
@@ -591,12 +610,103 @@ function connect() {
   es.addEventListener('online', (e) => { online = JSON.parse(e.data).n; liveStats(); });
   es.addEventListener('star', (e) => {
     const p = JSON.parse(e.data);
+    ratingSoon();
     if (!people.has(p.id)) { upsert(p, true); feed(`<b>${esc(p.name)}</b> qoʻshildi · <em>${esc(DISTRICT.get(p.district)?.name || '')}</em>`); }
   });
-  es.addEventListener('star-update', (e) => upsert(JSON.parse(e.data)));
-  es.addEventListener('star-gone', (e) => { people.delete(JSON.parse(e.data).id); drawStars(); liveStats(); });
+  es.addEventListener('star-update', (e) => { upsert(JSON.parse(e.data)); ratingSoon(); });
+  es.addEventListener('star-gone', (e) => { people.delete(JSON.parse(e.data).id); drawStars(); liveStats(); ratingSoon(); });
   es.onerror = () => { $('liveStats').textContent = 'qayta ulanmoqda…'; };
+  es.onopen = () => ratingSoon();
 }
+
+/* ---------- tabs: map / rating ---------- */
+let tab = 'map';
+function showTab(name, { push = true } = {}) {
+  tab = name;
+  $('mapView').hidden = name !== 'map';
+  $('ratingView').hidden = name !== 'rating';
+  for (const a of document.querySelectorAll('[data-tab]')) { if (a.dataset.tab === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  closeSheet(); hideTip();
+  if (name === 'rating') { loadRating(); if (push) ratingHash(); window.scrollTo(0, 0); }
+  else if (push) history.replaceState(null, '', view.district ? '#t/' + view.district : view.region ? '#v/' + view.region : location.pathname);
+  if (name === 'map') requestAnimationFrame(sizeMarks);
+}
+for (const a of document.querySelectorAll('[data-tab]')) a.addEventListener('click', (e) => { e.preventDefault(); showTab(a.dataset.tab); });
+
+/* ---------- rating ---------- */
+const rate = { kind: 'IELTS', region: '', district: '' };
+const KIND_NOTE = { IELTS: 'Umumiy ball (0–9)', CEFR: 'Daraja va ball', TOEIC: 'Ball (10–990)', TOPIK: 'Daraja (1–6)' };
+function ratingHash() { history.replaceState(null, '', '#reyting/' + [rate.kind, rate.region, rate.district].join('/').replace(/\/+$/, '')); }
+function openRatingFromHash(h) {
+  const [, kind, region, district] = h.split('/');
+  if (['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].includes(kind)) rate.kind = kind;
+  if (DISTRICT.has(district)) { rate.district = district; rate.region = DISTRICT.get(district).r; }
+  else if (REGION.has(region)) rate.region = region;
+  showTab('rating');
+}
+function fillRegions() {
+  $('rRegion').innerHTML = '<option value="">Butun Oʻzbekiston</option>' +
+    [...AREAS.regions].sort((a, b) => a.name.localeCompare(b.name)).map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+}
+function fillDistricts() {
+  const ds = AREAS.districts.filter((d) => d.r === rate.region).sort((a, b) => a.name.localeCompare(b.name));
+  $('rDistrict').innerHTML = `<option value="">${rate.region ? 'Barcha tuman va shaharlar' : 'Avval viloyatni tanlang'}</option>` +
+    ds.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
+  $('rDistrict').disabled = !rate.region;
+}
+function drawFilters() {
+  for (const b of $('rKinds').children) b.setAttribute('aria-checked', b.dataset.k === rate.kind);
+  if (!$('rRegion').options.length) fillRegions();
+  $('rRegion').value = rate.region; fillDistricts(); $('rDistrict').value = rate.district;
+}
+$('rKinds').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; rate.kind = b.dataset.k; ratingHash(); loadRating(); });
+$('rRegion').addEventListener('change', () => { rate.region = $('rRegion').value; rate.district = ''; ratingHash(); loadRating(); });
+$('rDistrict').addEventListener('change', () => { rate.district = $('rDistrict').value; ratingHash(); loadRating(); });
+
+function scoreHTML(kind, r) {
+  const f = (v) => (v == null ? '' : String(v));
+  if (kind === 'IELTS') {
+    const parts = [['L', r.l], ['R', r.r], ['W', r.w], ['S', r.s]].filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`);
+    return `<b>${f(r.overall)}</b>${parts.length ? `<small>${parts.join(' · ')}</small>` : ''}`;
+  }
+  if (kind === 'CEFR') return `<b>${esc(r.level || '—')}</b>${r.overall != null ? `<small>${r.overall} ball</small>` : ''}`;
+  if (kind === 'TOPIK') return `<b>${r.level ? esc(r.level) + '-daraja' : '—'}</b>${r.overall != null ? `<small>${r.overall} ball</small>` : ''}`;
+  return `<b>${f(r.overall)}</b><small>/ 990</small>`;
+}
+let ratingReq = 0, ratingT;
+function ratingSoon() { if (tab !== 'rating') return; clearTimeout(ratingT); ratingT = setTimeout(() => loadRating(true), 700); }
+async function loadRating(live) {
+  drawFilters();
+  const q = new URLSearchParams({ kind: rate.kind });
+  if (rate.district) q.set('district', rate.district); else if (rate.region) q.set('region', rate.region);
+  const n = ++ratingReq;
+  if (!live) $('board').classList.add('loading');
+  let data;
+  try { data = await api('/api/rating?' + q); } catch { $('rMeta').textContent = 'Reytingni yuklab boʻlmadi.'; $('board').classList.remove('loading'); return; }
+  if (n !== ratingReq) return;
+  $('board').classList.remove('loading');
+  const scope = rate.district ? DISTRICT.get(rate.district).name : rate.region ? REGION.get(rate.region).name : 'Oʻzbekiston';
+  $('rMeta').innerHTML = `<b>${esc(scope)}</b> · ${data.total} ta ishtirokchi · <span>${KIND_NOTE[rate.kind]}</span>` +
+    (data.sample ? '<em class="sample">Hozircha haqiqiy natijalar yoʻq — quyida namuna maʼlumotlar.</em>' : '');
+  const old = new Map([...$('board').children].map((li) => [li.dataset.id, li.dataset.rank]));
+  $('board').innerHTML = data.rows.length ? data.rows.map((r) => {
+    const d = DISTRICT.get(r.district);
+    const mine = me && me.id === r.id;
+    const moved = live && old.size && old.get(r.id) !== String(r.rank) ? ' moved' : '';
+    return `<li data-id="${esc(r.id)}" data-rank="${r.rank}" class="${r.rank <= 3 ? 'top' + r.rank : ''}${mine ? ' me' : ''}${moved}">
+      <button type="button" data-person="${esc(r.id)}">
+        <span class="rk">${r.rank}</span>
+        <span class="who"><b>${esc(r.name)}${mine ? ' <i>Siz</i>' : ''}</b><small>${esc(d ? d.name : '')}${d && !rate.region ? ', ' + esc(REGION.get(d.r).name) : ''}${r.nickname ? ' · @' + esc(r.nickname) : ''}</small></span>
+        <span class="sc">${scoreHTML(rate.kind, r)}</span>
+      </button></li>`;
+  }).join('') : `<li class="none"><p>Bu yerda hali ${esc(rate.kind)} natijasi yoʻq.</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+  if (live) { $('rLive').classList.remove('blink'); void $('rLive').offsetWidth; $('rLive').classList.add('blink'); }
+}
+$('board').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.person) openProfile(b.dataset.person);
+  else if (b.hasAttribute('data-me-add')) me ? openProfile(me.id) : openAdd({ district: rate.district || undefined });
+});
 
 /* ---------- admin ---------- */
 function setAdmin(t) { admin = t; t ? sessionStorage.setItem('yulduz:admin', t) : sessionStorage.removeItem('yulduz:admin'); }
@@ -620,14 +730,15 @@ async function start() {
     for (const p of profiles) people.set(p.id, p);
   } catch { toast('Maʼlumotlarni yuklab boʻlmadi.'); }
   drawStars(); liveStats();
-  $('meBtn').hidden = !me;
+  updateMe();
   connect();
 
   const h = decodeURIComponent(location.hash.slice(1));
   const m = h.match(/^edit=([\w-]+)\.([\w-]+)$/);
-  if (m) { me = { id: m[1], token: m[2] }; store.set('me', me); $('meBtn').hidden = false; history.replaceState(null, '', location.pathname); openAdd({ edit: m[1] }); }
+  if (m) { me = { id: m[1], token: m[2] }; store.set('me', me); updateMe(); history.replaceState(null, '', location.pathname); openAdd({ edit: m[1] }); }
   else if (h === 'add') { history.replaceState(null, '', location.pathname); openAdd(); }
   else if (h === 'admin') { history.replaceState(null, '', location.pathname); $('adminModal').hidden = false; }
+  else if (h === 'reyting' || h.startsWith('reyting/')) openRatingFromHash(h);
   else if (h.startsWith('t/') && DISTRICT.has(h.slice(2))) go({ level: 'district', region: DISTRICT.get(h.slice(2)).r, district: h.slice(2) }, { push: false });
   else if (h.startsWith('v/') && REGION.has(h.slice(2))) go({ level: 'region', region: h.slice(2) }, { push: false });
 

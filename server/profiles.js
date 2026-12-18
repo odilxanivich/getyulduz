@@ -144,6 +144,33 @@ export function mountProfiles(route) {
     })) });
   });
 
+  // Leaderboard: best result per person for one test, in the whole country, a region or a district.
+  // Real people only; if there are none yet, sample people are shown and flagged.
+  route('GET', /^\/api\/rating$/, async (req, res, m, url) => {
+    const kind = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'IELTS';
+    const district = DISTRICT.has(url.searchParams.get('district')) ? url.searchParams.get('district') : null;
+    const region = district ? DISTRICT.get(district).r : (AREAS.regions.some((r) => r.id === url.searchParams.get('region')) ? url.searchParams.get('region') : null);
+    const where = district ? 'AND p.district_id = ?' : region ? 'AND p.region_id = ?' : '';
+    const load = (demo) => db.all(`SELECT p.id, p.name, p.nickname, p.region_id, p.district_id, p.demo, c.overall, c.level, c.listening, c.reading, c.writing, c.speaking
+      FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE c.kind = ? AND p.demo = ? ${where}`, kind, demo, ...(district ? [district] : region ? [region] : []));
+    let rows = await load(0), sample = false;
+    if (!rows.length) { rows = await load(1); sample = rows.length > 0; }
+    const best = new Map();
+    for (const r of rows) {
+      const v = metric({ kind, overall: r.overall, level: r.level });
+      if (v == null) continue;
+      const cur = best.get(r.id);
+      if (!cur || v > cur.v) best.set(r.id, { ...r, v });
+    }
+    const list = [...best.values()].sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
+    let rank = 0, prev = null;
+    const out = list.slice(0, 200).map((r, i) => {
+      if (r.v !== prev) { rank = i + 1; prev = r.v; } // equal scores share a place
+      return { rank, id: r.id, name: r.name, nickname: r.nickname, region: r.region_id, district: r.district_id, overall: r.overall, level: r.level, l: r.listening, r: r.reading, w: r.writing, s: r.speaking };
+    });
+    json(res, 200, { kind, region, district, sample, total: list.length, rows: out });
+  });
+
   route('GET', /^\/api\/stats$/, async (req, res) => {
     const s = await db.get('SELECT COUNT(*) AS stars, COUNT(DISTINCT region_id) AS regions FROM profiles WHERE demo = 0');
     const c = await db.get('SELECT COUNT(*) AS n FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE p.demo = 0');
