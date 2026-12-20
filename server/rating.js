@@ -4,6 +4,7 @@ import { db } from './db.js';
 import { json } from './lib.js';
 import { AREAS, DISTRICT, REGION, RANKED, metric, plainScore, certText, placeText } from './scores.js';
 import { post, SITE } from './telegram.js';
+import { settings } from './settings.js';
 
 const WEEK = 7 * 86_400_000;
 
@@ -124,6 +125,7 @@ async function weekly() {
     if (top.length) blocks.push(`${kind}\n` + top.map((r, i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${r.name} — ${certText({ kind, overall: r.overall, level: r.level }).replace(kind + ' ', '')} · ${DISTRICT.get(r.district_id)?.name || ''}`).join('\n'));
   }
   if (!blocks.length) return;
-  post(['⭐ Hafta yulduzlari', 'Oʻtgan haftadagi eng yaxshi yangi natijalar:', '', blocks.join('\n\n'), '', `Sen ham xaritaga qoʻshil: ${SITE}`].join('\n'));
+  if (settings().auto.weekly === false) return;
+  post(['⭐ Hafta yulduzlari', 'Oʻtgan haftadagi eng yaxshi yangi natijalar:', '', blocks.join('\n\n'), '', `Sen ham xaritaga qoʻshil: ${SITE}`].join('\n'), 'weekly');
 }
 

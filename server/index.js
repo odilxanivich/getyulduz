@@ -21,6 +21,7 @@ const { mountWaitlist } = await import('./waitlist.js');
 const { mountCentres } = await import('./centres.js');
 const { mountRating } = await import('./rating.js');
 const { telegramEnabled } = await import('./telegram.js');
+const { mountAdmin, adminGate } = await import('./admin.js');
 
 const routes = [];
 const route = (method, re, fn) => routes.push({ method, re, fn });
@@ -29,6 +30,7 @@ mountProfiles(route);
 mountWaitlist(route);
 mountCentres(route);
 mountRating(route);
+mountAdmin(route);
 route('GET', /^\/api\/live$/, (req, res, m, url) => stream(req, res, url));
 await import('./files.js'); // checks the Supabase Storage settings at start
 route('GET', /^\/api\/health$/, async (req, res) => {
@@ -57,7 +59,7 @@ function serveStatic(req, res, urlPath) {
   if (!stat.isFile()) return false;
   const ext = path.extname(file);
   const immutable = rel.startsWith('/data/') || rel.startsWith('/icons/') || rel.startsWith('/fonts/');
-  res.writeHead(200, { ...SECURITY, 'content-type': TYPES[ext] || 'application/octet-stream', 'content-length': stat.size,
+  res.writeHead(200, { ...SECURITY, ...(rel.startsWith('/admin') ? { 'x-robots-tag': 'noindex, nofollow' } : {}), 'content-type': TYPES[ext] || 'application/octet-stream', 'content-length': stat.size,
     'cache-control': ext === '.html' || rel === '/sw.js' ? 'no-cache' : immutable ? 'public, max-age=604800' : 'public, max-age=3600' });
   if (req.method === 'HEAD') return res.end(), true;
   fs.createReadStream(file).pipe(res);
@@ -70,12 +72,13 @@ const SITE = (() => { try { return process.env.PUBLIC_URL ? new URL(process.env.
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const host = String(req.headers.host || '').toLowerCase();
-  if (SITE && host && host !== SITE.host && !host.startsWith('localhost') && !host.startsWith('127.') && url.pathname !== '/api/health') {
+  if (SITE && host && host !== SITE.host && !host.startsWith('localhost') && !host.startsWith('127.') && url.pathname !== '/api/health' && url.pathname !== '/api/telegram/hook') {
     res.writeHead(301, { location: SITE.origin + req.url, 'cache-control': 'no-store' });
     return res.end();
   }
   try {
     if (url.pathname.startsWith('/api/')) {
+      adminGate(req, url.pathname);
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = url.pathname.match(r.re);

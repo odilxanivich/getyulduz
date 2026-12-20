@@ -9,7 +9,11 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=20261219-0306">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="getYulduz">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/app.css?v=20261220-0209">
 </head>
 <body>
 <header class="top">
@@ -77,7 +81,6 @@
   </div>
   <div class="centrechip" id="rCentre" hidden></div>
   <div class="duel" id="rDuel" hidden></div>
-  <div class="adminbox" id="rAdmin" hidden></div>
   <p class="rmeta" id="rMeta"></p>
   <ol class="board" id="board"></ol>
  </section>
@@ -153,16 +156,6 @@
   </form>
 </div>
 
-<div class="modal" id="adminModal" hidden role="dialog" aria-modal="true" aria-label="Moderator">
-  <form class="card small" id="adminForm">
-    <button class="x" type="button" data-close-modal aria-label="Yopish">×</button>
-    <h2>Moderator</h2>
-    <input id="adminToken" type="password" autocomplete="off" placeholder="Admin token">
-    <p class="err" id="adminErr" role="alert"></p>
-    <button class="btn gold" type="submit">Kirish</button>
-  </form>
-</div>
-
 <div class="modal" id="cardModal" hidden role="dialog" aria-modal="true" aria-labelledby="cardTitle">
   <div class="card cardbox">
     <button class="x" type="button" data-close-modal aria-label="Yopish">×</button>
@@ -178,6 +171,7 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"></div>
-<script type="module" src="/app.js?v=20261219-0306"></script>
+<script type="module" src="/app.js?v=20261220-0209"></script>
+<script type="module" src="/install.js?v=20261220-0209"></script>
 </body>
 </html>

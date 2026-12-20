@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>getYulduz — Admin</title>
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/admin.css?v=20261220-0209">
+</head>
+<body>
+
+<main class="login" id="login" hidden>
+  <form class="loginbox" id="loginForm">
+    <div class="logo">getYulduz<span>admin</span></div>
+    <label for="token">Admin token</label>
+    <input id="token" type="password" autocomplete="current-password" required minlength="16" placeholder="••••••••••••••••">
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="b solid" type="submit">Kirish</button>
+    <p class="fine">Token Render → Environment → <code>ADMIN_TOKEN</code> da. Faqat shu brauzer sessiyasida saqlanadi.</p>
+  </form>
+</main>
+
+<div class="shell" id="shell" hidden>
+  <aside class="side">
+    <div class="logo">getYulduz<span>admin</span></div>
+    <nav class="blocks" aria-label="Boʻlimlar">
+      <a href="#/overview" data-p="overview"><b>Umumiy</b><small>Raqamlar va holat</small></a>
+      <a href="#/profiles" data-p="profiles"><b>Profillar</b><small>Qidirish, koʻrish, oʻchirish</small></a>
+      <a href="#/centres" data-p="centres"><b>Markazlar</b><small>Tasdiqlash va birlashtirish</small><i id="navPending" hidden></i></a>
+      <a href="#/channel" data-p="channel"><b>Kanal</b><small>Yangilik yuborish, avto-postlar</small></a>
+      <a href="#/waitlist" data-p="waitlist"><b>Navbat</b><small>Doʻkon roʻyxati</small></a>
+      <a href="#/demo" data-p="demo"><b>Namuna</b><small>Sinov maʼlumotlari</small></a>
+      <a href="#/settings" data-p="settings"><b>Sozlamalar</b><small>Tizim holati</small></a>
+    </nav>
+    <div class="sidefoot">
+      <a href="/" target="_blank" rel="noopener">Saytni ochish ↗</a>
+      <button type="button" id="logout">Chiqish</button>
+    </div>
+  </aside>
+  <section class="main">
+    <header class="top"><h1 id="title">Umumiy</h1><div class="actions" id="actions"></div></header>
+    <div class="content" id="content" aria-live="polite"></div>
+  </section>
+</div>
+
+<div class="drawer" id="drawer" hidden>
+  <div class="drawerbox" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <header><h2 id="drawerTitle">Profil</h2><button class="b" type="button" id="drawerClose">Yopish</button></header>
+    <div id="drawerBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="/admin.js?v=20261220-0209" type="module"></script>
+</body>
+</html>

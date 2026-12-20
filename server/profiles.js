@@ -157,12 +157,14 @@ async function postNew(p, certs) {
       : ['✦ Yangi yulduz!', p.name, `📍 ${placeText(p.district_id)}`];
   if (first) lines.push(`🥇 ${DISTRICT.get(p.district_id).name}dagi birinchi yulduz!`);
   lines.push('', link(p.id));
-  post(lines.join('\n'));
+  post(lines.join('\n'), best || !goals.length ? 'star' : 'goal');
 }
 function postChanges(p, before, after) {
   const was = bestByKind(before), now_ = bestByKind(after);
   const lines = [];
+  let kind = 'better';
   if (!was.size && now_.size) {
+    kind = 'lit';
     lines.push('🌟 Yulduz yondi!', `${p.name} natijasini qoʻshdi:`);
     for (const c of now_.values()) {
       const g = before.find((x) => x.goal && x.kind === c.kind);
@@ -178,10 +180,10 @@ function postChanges(p, before, after) {
   }
   const oldGoals = new Set(before.filter((c) => c.goal).map((c) => c.kind + certText(c)));
   const newGoals = after.filter((c) => c.goal && !oldGoals.has(c.kind + certText(c)) && !now_.has(c.kind));
-  if (!lines.length && newGoals.length) lines.push('🎯 Yangi maqsad', `${p.name} — ${newGoals.map(goalText).join(', ')}`);
+  if (!lines.length && newGoals.length) { kind = 'goal'; lines.push('🎯 Yangi maqsad', `${p.name} — ${newGoals.map(goalText).join(', ')}`); }
   if (!lines.length) return false;
   lines.push(`📍 ${placeText(p.district_id)}`, '', link(p.id));
-  post(lines.join('\n'));
+  post(lines.join('\n'), kind);
   return !was.size && now_.size > 0;
 }
 

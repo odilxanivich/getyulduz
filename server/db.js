@@ -38,9 +38,14 @@ const SCHEMA = [
     created_at BIGINT NOT NULL, PRIMARY KEY (profile_id, device))`,
   // Small key/value store (e.g. which week's "Hafta yulduzlari" was already posted).
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  // Everything sent to the Telegram channel (automatic posts and news from the admin), newest first in the panel.
+  `CREATE TABLE IF NOT EXISTS channel_posts (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0,
+    error TEXT, message_id BIGINT, created_at BIGINT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS channel_posts_created ON channel_posts(created_at)`,
   // Supabase also exposes tables through its public Data API. Row-level security with no policies closes that;
   // this server connects as the table owner, which is not affected.
-  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
+  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta', 'channel_posts'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
 ];
 
 const URL_ = process.env.DATABASE_URL;

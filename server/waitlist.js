@@ -39,6 +39,6 @@ export function mountWaitlist(route) {
 
   route('GET', /^\/api\/admin\/waitlist$/, async (req, res) => {
     if (!isAdmin(req)) throw new HttpError(403, 'admin_only');
-    json(res, 200, { waitlist: await db.all('SELECT product, name, contact, size, created_at FROM waitlist ORDER BY created_at') });
+    json(res, 200, { waitlist: await db.all('SELECT id, product, name, contact, size, created_at FROM waitlist ORDER BY created_at DESC') });
   });
 }

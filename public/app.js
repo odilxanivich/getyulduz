@@ -43,13 +43,11 @@ let people = new Map();           // id -> {id,name,nickname,district,region,cer
 let view = { level: 'country', region: null, district: null };
 let vb = [0, 0, 1000, 654];
 let me = store.get('me');          // {id, token}
-let admin = sessionStorage.getItem('yulduz:admin') || '';
 
 /* ---------- api ---------- */
 async function api(path, opts = {}) {
   const headers = { ...(opts.headers || {}) };
   if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
-  if (admin) headers.authorization = 'Bearer ' + admin;
   const r = await fetch(path, { ...opts, headers });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || 'error'), { status: r.status, code: data.error });
@@ -390,7 +388,6 @@ $('sheet').addEventListener('click', async (e) => {
   else if (b.dataset.chip) { const i = b.parentElement.nextElementSibling; i.hidden = i.dataset.k === b.dataset.chip ? !i.hidden : false; i.dataset.k = b.dataset.chip; i.textContent = CERT_INFO[b.dataset.chip] || ''; }
   else if (b.dataset.edit) openAdd({ edit: b.dataset.edit });
   else if (b.dataset.remove) removeProfile(b.dataset.remove);
-  else if (b.dataset.file) viewFile(b.dataset.file);
   else if (b.dataset.onmap) { const id = b.dataset.onmap; showTab('map'); openProfile(id); }
   else if (b.dataset.clap) clap(b);
   else if (b.dataset.card) makeCard(b.dataset.card);
@@ -440,7 +437,7 @@ async function openProfile(id) {
     <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">👏 <span class="n">${p.claps}</span></button>
     <button class="btn" type="button" data-card="${esc(p.id)}">📸 ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
   </div>
-  ${mine || admin ? `<div class="mine">${mine ? `<button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button>` : ''}${admin && files ? `<button class="btn" type="button" data-file="${esc(p.id)}">Faylni koʻrish</button>` : ''}<button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
+  ${mine ? `<div class="mine"><button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
 async function removeProfile(id) {
   if (!$('sheet').querySelector('.mine').dataset.sure) {
@@ -448,22 +445,11 @@ async function removeProfile(id) {
     return toast('Oʻchirish uchun yana bir marta bosing.');
   }
   try {
-    await api('/api/profiles/' + id, { method: 'DELETE', headers: me && me.id === id ? { 'x-edit-token': me.token } : {} });
+    await api('/api/profiles/' + id, { method: 'DELETE', headers: { 'x-edit-token': me && me.id === id ? me.token : '' } });
     if (me && me.id === id) { me = null; store.del('me'); updateMe(); }
     people.delete(id); drawStars(); closeSheet(); toast('Profil oʻchirildi.');
   } catch (e) { toast(errText(e)); }
 }
-async function viewFile(profileId) {
-  try {
-    const { files } = await api(`/api/admin/profiles/${profileId}/files`);
-    if (!files.length) return toast('Fayl yoʻq.');
-    for (const f of files) {
-      const r = await fetch('/api/admin/uploads/' + f.id, { headers: { authorization: 'Bearer ' + admin } });
-      window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener');
-    }
-  } catch (e) { toast(errText(e)); }
-}
-
 /* ---------- search ---------- */
 let hits = [];
 $('q').addEventListener('input', () => {
@@ -726,6 +712,7 @@ function connect() {
       feed(`<em>${esc(DISTRICT.get(p.district)?.name || '')}da</em> yulduz yondi: <b>${esc(certLabel(real))}</b> · ${esc(p.name)}`);
     }
   });
+  es.addEventListener('reload', () => loadPeople().then(() => { drawStars(); liveStats(); ratingSoon(); })); // sample data changed in the admin panel
   es.addEventListener('clap', (e) => {
     const { id, n } = JSON.parse(e.data);
     const b = $('sheet').querySelector(`[data-clap="${CSS.escape(id)}"] .n`);
@@ -954,11 +941,9 @@ async function loadRating(live) {
   const old = new Map([...$('board').children].map((li) => [li.dataset.id, li.dataset.rank]));
   const moved = (id, rank) => (live && old.size && old.get(id) !== String(rank) ? ' moved' : '');
   $('rDuel').hidden = true;
-  $('rAdmin').hidden = !(admin && rate.mode === 'centres');
-  if (admin && rate.mode === 'centres') loadCentreAdmin();
 
   if (rate.mode === 'people' || rate.mode === 'week') {
-    const sinceIso = new Date(data.since + 5 * 3600_000).toISOString().slice(0, 10); // Tashkent date
+    const sinceIso = rate.mode === 'week' && data.since ? new Date(data.since + 5 * 3600_000).toISOString().slice(0, 10) : ''; // Tashkent date
     const where = rate.mode === 'week' ? `Shu hafta · ${uzDate(sinceIso).replace(/ \d{4}$/, '')}dan beri`
       : rate.district ? DISTRICT.get(rate.district).name : scope;
     $('rMeta').innerHTML = `<b>${esc(where)}</b> · ${data.total} ta ishtirokchi · <span>${KIND_NOTE[rate.kind]}</span>` +
@@ -1005,64 +990,11 @@ $('board').addEventListener('click', (e) => {
   else if (b.hasAttribute('data-me-add')) me ? openProfile(me.id) : openAdd({ district: rate.district || undefined });
 });
 
-/* admin: review learning centres typed by users */
-let adminCentres = [];
-async function loadCentreAdmin() {
-  try { adminCentres = (await api('/api/admin/centres')).centres; } catch { $('rAdmin').hidden = true; return; }
-  const pending = adminCentres.filter((c) => c.status === 'pending');
-  const approved = adminCentres.filter((c) => c.status === 'approved');
-  const opts = (c) => approved.filter((a) => a.id !== c.id).sort((a, b) => (a.region === c.region ? -1 : 0) - (b.region === c.region ? -1 : 0) || a.name.localeCompare(b.name))
-    .map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${esc(REGION.get(a.region)?.name || '')}</option>`).join('');
-  $('rAdmin').innerHTML = `<h3>Moderator: markazlar <small>${pending.length} ta kutmoqda · ${approved.length} ta tasdiqlangan</small></h3>` +
-    (pending.length ? pending.map((c) => `<div class="arow" data-id="${esc(c.id)}">
-      <div><b>${esc(c.name)}</b><small>${esc(REGION.get(c.region)?.name || '')} · ${c.students} ta oʻquvchi</small></div>
-      <div class="abtns">
-        <button class="btn small" type="button" data-a="approve">Tasdiqlash</button>
-        <button class="btn small" type="button" data-a="rename">Nomi</button>
-        <button class="btn small" type="button" data-a="region">Viloyat</button>
-        ${approved.length ? `<select data-into aria-label="Qaysi markazga qoʻshish"><option value="">Birlashtirish…</option>${opts(c)}</select>` : ''}
-        <button class="btn small danger" type="button" data-a="delete">Oʻchirish</button>
-      </div></div>`).join('') : '<p class="muted">Kutayotgan markaz yoʻq.</p>') +
-    (approved.length ? `<details><summary>Tasdiqlanganlar (${approved.length})</summary>${approved.map((c) => `<div class="arow" data-id="${esc(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(REGION.get(c.region)?.name || '')} · ${c.students} ta</small></div>
-      <div class="abtns"><button class="btn small" type="button" data-a="rename">Nomi</button><select data-into aria-label="Birlashtirish"><option value="">Birlashtirish…</option>${opts(c)}</select><button class="btn small danger" type="button" data-a="delete">Oʻchirish</button></div></div>`).join('')}</details>` : '');
-}
-async function centreAction(id, body) {
-  try { await api('/api/admin/centres/' + id, { method: 'POST', json: body }); toast('Saqlandi.'); loadRating(); }
-  catch (e) { toast(e.code === 'centre_exists' ? 'Bunday markaz bor — “Birlashtirish”dan foydalaning.' : errText(e)); }
-}
-$('rAdmin').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-a]'); if (!b) return;
-  const id = b.closest('[data-id]').dataset.id, c = adminCentres.find((x) => x.id === id);
-  if (b.dataset.a === 'rename') { const name = prompt('Markaz nomi:', c.name); if (name && name.trim() !== c.name) centreAction(id, { action: 'rename', name }); }
-  else if (b.dataset.a === 'region') {
-    const list = AREAS.regions.map((r, i) => `${i + 1}. ${r.name}`).join('\n');
-    const k = prompt(`Viloyat raqami:\n${list}`, String(AREAS.regions.findIndex((r) => r.id === c.region) + 1));
-    const r = AREAS.regions[Number(k) - 1]; if (r && r.id !== c.region) centreAction(id, { action: 'region', region: r.id });
-  } else if (b.dataset.a === 'delete') { if (confirm(`“${c.name}” oʻchirilsinmi? Oʻquvchilar profili qoladi, faqat markazsiz.`)) centreAction(id, { action: 'delete' }); }
-  else centreAction(id, { action: b.dataset.a });
-});
-$('rAdmin').addEventListener('change', (e) => {
-  const s = e.target.closest('[data-into]'); if (!s || !s.value) return;
-  const id = s.closest('[data-id]').dataset.id, c = adminCentres.find((x) => x.id === id), into = adminCentres.find((x) => x.id === s.value);
-  if (confirm(`“${c.name}” → “${into.name}” ga qoʻshilsinmi? (${c.students} ta oʻquvchi koʻchadi)`)) centreAction(id, { action: 'merge', into: into.id }); else s.value = '';
-});
-
-/* ---------- admin ---------- */
-function setAdmin(t) { admin = t; t ? sessionStorage.setItem('yulduz:admin', t) : sessionStorage.removeItem('yulduz:admin'); }
-$('adminForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  setAdmin($('adminToken').value.trim());
-  const r = await api('/api/admin/check').catch(() => ({}));
-  if (!r.admin) { setAdmin(''); $('adminErr').textContent = 'Token notoʻgʻri.'; return; }
-  $('adminModal').hidden = true; toast('Moderator rejimi yoqildi.');
-});
-
 function routeHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   const m = h.match(/^edit=([\w-]+)\.([\w-]+)$/);
   if (m) { me = { id: m[1], token: m[2] }; store.set('me', me); updateMe(); history.replaceState(null, '', location.pathname); openAdd({ edit: m[1] }); }
   else if (h === 'add') { history.replaceState(null, '', location.pathname); openAdd(); }
-  else if (h === 'admin') { history.replaceState(null, '', location.pathname); $('adminModal').hidden = false; }
   else if (h === 'reyting' || h.startsWith('reyting/')) openRatingFromHash(h);
   else if (h.startsWith('p/') && /^[\w-]{6,40}$/.test(h.slice(2))) openProfile(h.slice(2));
   else if (h.startsWith('t/') && DISTRICT.has(h.slice(2))) go({ level: 'district', region: DISTRICT.get(h.slice(2)).r, district: h.slice(2) }, { push: false });
@@ -1071,16 +1003,20 @@ function routeHash() {
 addEventListener('hashchange', () => { if (AREAS) routeHash(); });
 
 /* ---------- start ---------- */
+async function loadPeople() {
+  try {
+    const { profiles } = await api('/api/profiles');
+    people.clear();
+    for (const p of profiles) people.set(p.id, p);
+  } catch { toast('Maʼlumotlarni yuklab boʻlmadi.'); }
+}
 async function start() {
   AREAS = await (await fetch('/data/areas.json')).json();
   for (const r of AREAS.regions) REGION.set(r.id, r);
   for (const d of AREAS.districts) { DISTRICT.set(d.id, d); RINGS.set(d.id, parseRings(d.path)); }
   setVB([0, 0, AREAS.w, AREAS.h]);
   drawBase(); drawLabels(); crumbs();
-  try {
-    const { profiles } = await api('/api/profiles');
-    for (const p of profiles) people.set(p.id, p);
-  } catch { toast('Maʼlumotlarni yuklab boʻlmadi.'); }
+  await loadPeople();
   drawStars(); liveStats();
   updateMe();
   connect();
