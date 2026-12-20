@@ -3,7 +3,7 @@
 // TELEGRAM_BOT_TOKEN empty -> nothing is sent (the app works the same).
 import crypto from 'node:crypto';
 import { db } from './db.js';
-import { newId, now } from './lib.js';
+import { newId, now, sha } from './lib.js';
 import { settings } from './settings.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -75,16 +75,52 @@ async function log(job, res) {
 }
 
 // Messages the bot receives (via webhook). Admins listed in the panel can send "news <text>".
+let botName = '';
+// The bot's @username, used to build the t.me link. Cached after the first call.
+export async function botUsername() {
+  if (!botName) { const r = await tg('getMe'); if (r.ok) botName = r.result.username || ''; }
+  return botName;
+}
+
+// Turn a one-time code from the site into an owner link: /start l_<code>
+async function linkProfile(from, code, say) {
+  const h = sha('tglink:' + code);
+  const row = await db.get('SELECT l.profile_id, l.created_at, p.name FROM tg_links l JOIN profiles p ON p.id = l.profile_id WHERE l.code_hash = ?', h);
+  await db.run('DELETE FROM tg_links WHERE code_hash = ?', h);
+  if (!row || now() - Number(row.created_at) > 30 * 60_000) return say('Havola eskirgan yoki notoʻgʻri. Saytda profilingizdan yangi havola oling.');
+  await db.run('UPDATE profiles SET owner_tg = ? WHERE id = ?', from, row.profile_id);
+  return say(`✅ “${row.name}” profili shu Telegram hisobingizga bogʻlandi.\n\nSaytga kira olmasangiz, shu botga /tahrir deb yozing — yangi tahrir havolasi yuboriladi.`);
+}
+
+// /tahrir: send a fresh edit link for the profiles this Telegram account owns. Old links stop working.
+async function recoverLinks(from, say) {
+  const rows = await db.all('SELECT id, name FROM profiles WHERE owner_tg = ? LIMIT 5', from);
+  if (!rows.length) return say('Bu Telegram hisobiga bogʻlangan profil topilmadi. Avval saytda profilingizdan “Telegramga bogʻlash” tugmasini bosing.');
+  const last = await db.get("SELECT value FROM meta WHERE key = ?", 'tahrir:' + from);
+  if (last && now() - Number(last.value) < 10 * 60_000) return say('Bir oz kutib, qayta urinib koʻring (10 daqiqada bir marta).');
+  await db.run(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, 'tahrir:' + from, String(now()));
+  for (const r of rows) {
+    const token = newId(24);
+    await db.run('UPDATE profiles SET edit_hash = ?, updated_at = ? WHERE id = ?', sha('edit:' + token), now(), r.id);
+    await say(`“${r.name}” — yangi tahrir havolasi:\n${SITE}/#edit=${r.id}.${token}\n\nBu havolani hech kimga bermang. Eski havola endi ishlamaydi.`);
+  }
+}
+
 export async function onUpdate(update) {
   const m = update.message || update.edited_message;
   if (!m || !m.text || !m.from) return;
   const chat = m.chat.id, from = String(m.from.id), text = m.text.trim();
   const isAdmin = settings().tgAdmins.includes(from);
   const say = (t) => tg('sendMessage', { chat_id: chat, text: t, disable_web_page_preview: true });
+  if (m.chat.type === 'private') {
+    const link = text.match(/^\/start\s+l_([\w-]{8,64})$/);
+    if (link) return linkProfile(from, link[1], say);
+    if (/^\/tahrir\b/i.test(text)) return recoverLinks(from, say);
+  }
   if (/^\/(start|id|help)\b/i.test(text)) {
     return say(isAdmin
       ? `Salom! Siz getYulduz adminisiz.\n\nKanalga yangilik yuborish:\nnews Matn…\n\n(yoki /news Matn…) — ${CHAT} kanaliga darhol joylanadi.`
-      : `Salom! Bu getYulduz boti.\nSaytga oʻting: ${SITE}\n\nSizning Telegram ID: ${from}\n(Admin boʻlish uchun bu raqamni admin paneldagi “Kanal” boʻlimiga qoʻshing.)`);
+      : `Salom! Bu getYulduz boti.\nSaytga oʻting: ${SITE}\nProfilingizga kira olmasangiz: /tahrir\n\nSizning Telegram ID: ${from}\n(Admin boʻlish uchun bu raqamni admin paneldagi “Kanal” boʻlimiga qoʻshing.)`);
   }
   const news = text.match(/^\/?news(?:@\w+)?\s+([\s\S]+)$/i);
   if (news) {

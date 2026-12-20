@@ -437,7 +437,7 @@ async function openProfile(id) {
     <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">👏 <span class="n">${p.claps}</span></button>
     <button class="btn" type="button" data-card="${esc(p.id)}">📸 ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
   </div>
-  ${mine ? `<div class="mine"><button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
+  ${mine ? `<div class="mine"><button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn" type="button" data-tglink="1">Telegramga bogʻlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
 async function removeProfile(id) {
   if (!$('sheet').querySelector('.mine').dataset.sure) {
@@ -669,6 +669,16 @@ $('addForm').addEventListener('submit', async (e) => {
   if (add.step === 4) { $('addModal').hidden = true; openProfile(me.id); }
 });
 $('doneCard').addEventListener('click', () => { if (!me) return; $('addModal').hidden = true; openProfile(me.id); makeCard(me.id); });
+// "Telegramga bogʻlash": one-time link opens the bot, which ties this profile to the user's Telegram account.
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-tglink]');
+  if (!b || !me) return;
+  try {
+    const r = await api('/api/profiles/' + me.id + '/tg-link', { method: 'POST', headers: { 'x-edit-token': me.token } });
+    window.open(r.url, '_blank', 'noopener');
+    toast('Telegram ochildi: botda START bosing.');
+  } catch (err) { toast(errText(err)); }
+});
 $('copyLink').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('editLink').value); toast('Nusxa olindi.'); } catch { $('editLink').select(); } });
 
 /* ---------- people + live ---------- */

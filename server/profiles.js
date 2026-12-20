@@ -4,7 +4,7 @@ import { files } from './files.js';
 import { HttpError, json, newId, sha, now, readBody, readJson, text, num, allow, ipOf, isAdmin } from './lib.js';
 import { readCertificate, sniff, aiEnabled } from './scan.js';
 import { broadcast } from './live.js';
-import { post, SITE, uzDate } from './telegram.js';
+import { post, SITE, uzDate, botUsername } from './telegram.js';
 import { DISTRICT, REGION, metric, certText, bestByKind, bestOverall, placeText } from './scores.js';
 import { resolveCentre } from './centres.js';
 
@@ -274,6 +274,20 @@ export function mountProfiles(route) {
   });
 
   // 👏 once per browser per profile.
+  // Owner asks for a one-time link to connect this profile to their Telegram account.
+  route('POST', /^\/api\/profiles\/([\w-]{6,40})\/tg-link$/, async (req, res, [id]) => {
+    if (!allow('tglink:' + ipOf(req), 20, 3600_000)) throw new HttpError(429, 'slow_down');
+    const p = await db.get('SELECT id, edit_hash FROM profiles WHERE id = ?', id);
+    if (!p) throw new HttpError(404, 'not_found');
+    if (!ownerOk(req, p)) throw new HttpError(403, 'forbidden');
+    const bot = await botUsername();
+    if (!bot) throw new HttpError(503, 'telegram_off');
+    const code = newId(12);
+    await db.run('DELETE FROM tg_links WHERE profile_id = ?', id);
+    await db.run('INSERT INTO tg_links (code_hash, profile_id, created_at) VALUES (?,?,?)', sha('tglink:' + code), id, now());
+    json(res, 200, { url: `https://t.me/${bot}?start=l_${code}` });
+  });
+
   route('POST', /^\/api\/profiles\/([\w-]{6,40})\/clap$/, async (req, res, [id]) => {
     if (!allow('clap:' + ipOf(req), 200, 3600_000)) throw new HttpError(429, 'slow_down');
     const device = deviceOf((await readJson(req)).d);

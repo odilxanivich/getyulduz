@@ -1,12 +1,12 @@
 // Admin panel API (/admin page). Every route needs  Authorization: Bearer ADMIN_TOKEN.
 import fs from 'node:fs';
 import { db } from './db.js';
-import { HttpError, json, readJson, text, isAdmin, allow, ipOf } from './lib.js';
+import { HttpError, json, readJson, text, isAdmin, allow, ipOf, newId, sha } from './lib.js';
 import { onlineCount, broadcast } from './live.js';
 import { aiEnabled } from './scan.js';
 import { DISTRICT, REGION, certText } from './scores.js';
 import { settings, saveSettings } from './settings.js';
-import { post, tg, onUpdate, telegramEnabled, CHAT, HOOK_SECRET, KINDS } from './telegram.js';
+import { post, tg, onUpdate, telegramEnabled, CHAT, HOOK_SECRET, KINDS, SITE } from './telegram.js';
 import { addDemo, removeDemo } from './demo.js';
 
 const DAY = 86_400_000;
@@ -96,6 +96,16 @@ export function mountAdmin(route) {
       certs: certs.map((c) => ({ ...c, goal: !!c.goal, text: certText(c) })),
       uploads: uploads.map((u) => ({ id: u.id, mime: u.mime, size: u.size, read: u.fields ? JSON.parse(u.fields) : null, t: Number(u.created_at) })),
     });
+  });
+
+  // New private edit link for a profile (owner lost the old one). Replaces the stored hash, so the old link stops working.
+  route('POST', /^\/api\/admin\/profiles\/([\w-]{6,40})\/edit-link$/, async (req, res, [id]) => {
+    guard(req);
+    const p = await db.get('SELECT id FROM profiles WHERE id = ?', id);
+    if (!p) throw new HttpError(404, 'not_found');
+    const token = newId(24);
+    await db.run('UPDATE profiles SET edit_hash = ?, updated_at = ? WHERE id = ?', sha('edit:' + token), Date.now(), id);
+    json(res, 200, { link: `${SITE}/#edit=${id}.${token}` });
   });
 
   // Channel: status, settings, history; send news; connect the bot (webhook).

@@ -36,6 +36,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS claps (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device TEXT NOT NULL,
     created_at BIGINT NOT NULL, PRIMARY KEY (profile_id, device))`,
+  // Telegram account that owns a profile (set by the one-time link from the site). Used for /tahrir recovery.
+  `ALTER TABLE profiles ADD COLUMN IF NOT EXISTS owner_tg TEXT`,
+  // One-time codes that link a profile to a Telegram account. Only hashes are stored; codes expire after 30 minutes.
+  `CREATE TABLE IF NOT EXISTS tg_links (
+    code_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at BIGINT NOT NULL)`,
   // Small key/value store (e.g. which week's "Hafta yulduzlari" was already posted).
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // Everything sent to the Telegram channel (automatic posts and news from the admin), newest first in the panel.
@@ -45,7 +50,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS channel_posts_created ON channel_posts(created_at)`,
   // Supabase also exposes tables through its public Data API. Row-level security with no policies closes that;
   // this server connects as the table owner, which is not affected.
-  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta', 'channel_posts'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
+  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta', 'channel_posts', 'tg_links'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
 ];
 
 const URL_ = process.env.DATABASE_URL;

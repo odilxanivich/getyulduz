@@ -206,11 +206,27 @@ async function openProfile(id) {
     </div>
     <div class="btnrow">
       <a class="b" href="/#p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Saytda ochish ↗</a>
+      <button class="b" type="button" data-relink="${esc(p.id)}">Yangi tahrir havolasi</button>
       <button class="b solid" type="button" data-del="${esc(p.id)}">Profilni oʻchirish</button>
-    </div>`;
+    </div>
+    <div id="relinkOut" hidden></div>`;
   for (const b of $('drawerBody').querySelectorAll('[data-file]')) b.onclick = async () => {
     try { const r = await api('/api/admin/uploads/' + b.dataset.file, { raw: true }); window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener'); }
     catch (e) { toast(errText(e)); }
+  };
+  $('drawerBody').querySelector('[data-relink]').onclick = async () => {
+    if (!confirm('Eski tahrir havolasi ishlamay qoladi. Yangi havola yaratilsinmi?')) return;
+    try {
+      const r = await api('/api/admin/profiles/' + encodeURIComponent(p.id) + '/edit-link', { method: 'POST' });
+      const out = $('relinkOut');
+      out.hidden = false;
+      out.innerHTML = `<div class="panel"><h2>Yangi havola <small>faqat bir marta koʻrsatiladi</small></h2>
+        <input id="relinkVal" readonly value="${esc(r.link)}" style="width:100%">
+        <div class="btnrow" style="margin-top:10px"><button class="b solid" type="button" id="relinkCopy">Nusxalash</button></div>
+        <p class="fine" style="margin-top:10px">Havolani faqat profil egasiga shaxsiy xabarda yuboring. Kanal yoki ommaviy joyga qoʻymang.</p></div>`;
+      $('relinkCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.link); toast('Nusxalandi'); } catch { $('relinkVal').select(); toast('Oʻzingiz nusxalang'); } };
+      $('relinkVal').select();
+    } catch (e) { toast(errText(e)); }
   };
   $('drawerBody').querySelector('[data-del]').onclick = async () => {
     if (!confirm(`“${p.name}” profili va uning fayllari butunlay oʻchirilsinmi? Buni qaytarib boʻlmaydi.`)) return;
