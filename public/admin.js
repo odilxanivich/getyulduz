@@ -408,7 +408,6 @@ async function settingsPage() {
         <ul class="fine" style="padding-left:18px;line-height:1.8;margin:0">
           <li>Token faqat shu brauzer sessiyasida saqlanadi — oyna yopilsa chiqadi.</li>
           <li>Notoʻgʻri token: soatiga 20 urinishdan keyin bloklanadi.</li>
-          <li>Tokenni almashtirish: Render → Environment → <code>ADMIN_TOKEN</code> (kamida 16 belgi).</li>
           <li>Hech qachon tokenni havola yoki chatga qoʻymang.</li>
         </ul>
         <div class="btnrow" style="margin-top:14px"><button class="b solid" type="button" id="out2">Chiqish</button></div>

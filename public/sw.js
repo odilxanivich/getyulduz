@@ -1,6 +1,6 @@
 // Service worker: always tries the network first, so updates show up immediately.
 // The cache is only a fallback for when there is no internet.
-const CACHE = 'getyulduz-20261220-0209';
+const CACHE = 'getyulduz-20261220-2343';
 const SHELL = ['/', '/app.css', '/app.js', '/about.html', '/about.css', '/about.js', '/install.js', '/data/areas.json', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
