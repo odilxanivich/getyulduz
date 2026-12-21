@@ -1,3 +1,4 @@
+import { ICON } from './icons.js';
 // getYulduz — map of Uzbekistan where every certificate holder is a star.
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -32,8 +33,8 @@ function certLabel(c) {
   return `${k} ${band(c.kind, c.overall)}`.trim();
 }
 const isLit = (p) => (p.certs || []).some((c) => !c.goal);
-const BADGES = { first: ['🥇', 'Birinchi yulduz', 'Tumanidagi birinchi yulduz'], top10: ['🏆', 'Top 10', 'Viloyatida top 10 ichida'], club8: ['💎', '8+ klubi', 'IELTS 8.0 va undan yuqori'], verified: ['✅', 'Tasdiqlangan', 'Sertifikat fayli moderator tomonidan tasdiqlangan'] };
-// One random id per browser: counts "online" once per browser and allows one 👏 per profile.
+const BADGES = { first: [ICON.medal, 'Birinchi yulduz', 'Tumanidagi birinchi yulduz'], top10: [ICON.trophy, 'Top 10', 'Viloyatida top 10 ichida'], club8: [ICON.gem, '8+ klubi', 'IELTS 8.0 va undan yuqori'], verified: [ICON.check, 'Tasdiqlangan', 'Sertifikat fayli moderator tomonidan tasdiqlangan'] };
+// One random id per browser: counts "online" once per browser and allows one clap per profile.
 function device() {
   try { let d = localStorage.getItem('device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('device', d); } return d; } catch { return ''; }
 }
@@ -364,7 +365,7 @@ function bestCert(certs) {
   const real = (certs || []).filter((c) => !c.goal);
   if (real.length) return certLabel(real[0]);
   const g = (certs || []).find((c) => c.goal);
-  return g ? '🎯 ' + certLabel(g) : '';
+  return g ? 'Maqsad: ' + certLabel(g) : '';
 }
 function showRegion(id) {
   const r = REGION.get(id);
@@ -377,7 +378,7 @@ function showDistrict(id) {
   const d = DISTRICT.get(id);
   const list = [...people.values()].filter((p) => p.district === id).sort((a, b) => b.t - a.t);
   openSheet(`<h2>${esc(d.name)}</h2><p class="sub">${esc(REGION.get(d.r).name)} · ${list.length} ta yulduz</p>
-    <button class="btn gold cta" type="button" data-belong="${esc(id)}">✦ Men shu yerdanman</button>
+    <button class="btn gold cta" type="button" data-belong="${esc(id)}">${ICON.sparkle} Men shu yerdanman</button>
     ${list.length ? `<ul class="list">${list.map(personRow).join('')}</ul>` : '<p class="empty">Bu yerda hali hech kim yoʻq. Birinchi yulduz boʻling!</p>'}`);
 }
 $('sheet').addEventListener('click', async (e) => {
@@ -415,9 +416,9 @@ async function openProfile(id) {
   const nick = p.nickname ? `@${esc(p.nickname)}${p.platform && p.platform !== 'other' ? ` <small style="color:var(--gray3)">· ${p.platform === 'instagram' ? 'Instagram' : 'Telegram'}</small>` : ''}` : '—';
   const regionName = REGION.get(p.region)?.name || '', districtName = DISTRICT.get(p.district)?.name || '';
   const proof = p.demo ? `<div><b>Namuna profil</b>Haqiqiy foydalanuvchi emas — sayt qanday ishlashini koʻrsatish uchun</div>`
-    : real.some((c) => c.verified) ? `<div><b>✅ Tasdiqlangan sertifikat</b>Fayl moderator tomonidan tekshirilgan</div>`
-      : pend.length ? `<div><b>⏳ Tekshiruvda</b>Sertifikat fayli moderator tekshiruvida</div>`
-        : !real.length ? `<div><b>🎯 Imtihonga tayyorlanmoqda</b>Natija tasdiqlanganda yulduz yonadi</div>` : '';
+    : real.some((c) => c.verified) ? `<div><b>${ICON.check} Tasdiqlangan sertifikat</b>Fayl moderator tomonidan tekshirilgan</div>`
+      : pend.length ? `<div><b>${ICON.hourglass} Tekshiruvda</b>Sertifikat fayli moderator tekshiruvida</div>`
+        : !real.length ? `<div><b>${ICON.target} Imtihonga tayyorlanmoqda</b>Natija tasdiqlanganda yulduz yonadi</div>` : '';
   const centre = p.centre ? `<dt>Markaz:</dt><dd><button class="link inline" type="button" data-centre="${esc(p.centre.id)}" data-centre-name="${esc(p.centre.name)}"${p.centre.pending ? ' disabled' : ''}>${esc(p.centre.name)}</button>${p.centre.pending ? ' <small class="muted">· tekshirilmoqda</small>' : ''}</dd>` : '';
   const scoreBox = (c) => `<div class="scores${c.verified || p.demo ? ' gold' : ''} k-${esc(c.kind)}">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + band(c.kind, c.overall) : ''}` : band(c.kind, c.overall)], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]]
     .filter(([, v], i) => i === 0 || v != null).slice(0, 5).map(([k, v]) => `<div><b>${esc(v || v === 0 ? (k === 'Umumiy' ? v : band(c.kind, v)) : '—')}</b>${esc(k === 'Umumiy' ? (KIND_NAME[c.kind] || c.kind) : k)}</div>`).join('')}</div>`;
@@ -426,8 +427,8 @@ async function openProfile(id) {
     ${p.badges && p.badges.length ? `<div class="badges">${p.badges.map((b) => `<span class="badge" title="${esc(BADGES[b][2])}">${BADGES[b][0]} ${esc(BADGES[b][1])}</span>`).join('')}</div>` : ''}
     <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}${tab !== 'map' ? ` <button class="link" type="button" data-onmap="${esc(p.id)}">Xaritada →</button>` : ''}</dd>${centre}</dl>
     <div class="sep"></div>
-    ${real.length || pend.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>${real.map(scoreBox).join('')}${pend.map((s) => `<div class="scores pend k-${esc(s.kind)}"><div><b>${esc(KIND_NAME[s.kind] || s.kind)}</b>⏳ Tekshiruvda</div></div>`).join('')}` : ''}
-    ${goals.length ? `<div class="goals">${goals.map((g) => `<div class="goalrow">🎯 Maqsad: <b>${esc(certLabel(g))}</b>${g.date ? ` · <span>${esc(uzDate(g.date))}</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${real.length || pend.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>${real.map(scoreBox).join('')}${pend.map((s) => `<div class="scores pend k-${esc(s.kind)}"><div><b>${esc(KIND_NAME[s.kind] || s.kind)}</b>${ICON.hourglass} Tekshiruvda</div></div>`).join('')}` : ''}
+    ${goals.length ? `<div class="goals">${goals.map((g) => `<div class="goalrow">${ICON.target} Maqsad: <b>${esc(certLabel(g))}</b>${g.date ? ` · <span>${esc(uzDate(g.date))}</span>` : ''}</div>`).join('')}</div>` : ''}
     ${!real.length && !goals.length && !pend.length ? '<p class="info">Hali sertifikat qoʻshilmagan.</p>' : ''}
     ${data.stats.length ? `<div class="stats"><h3>STATISTIKA</h3>${data.stats.map((s) => `
       <div class="stat"><span>${esc(districtName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.district.rank} / ${s.district.of}</b></div>
@@ -435,8 +436,8 @@ async function openProfile(id) {
       <div class="stat"><span>Oʻzbekiston: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.country.rank} / ${s.country.of}</b></div>`).join('')}</div>` : ''}
   </div>
   <div class="social">
-    <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">👏 <span class="n">${p.claps}</span></button>
-    <button class="btn" type="button" data-card="${esc(p.id)}">📸 ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
+    <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">${ICON.heart} <span class="n">${p.claps}</span></button>
+    <button class="btn" type="button" data-card="${esc(p.id)}">${ICON.camera} ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
   </div>
   ${mine ? `<div class="mine"><button class="btn ghost" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn" type="button" data-tglink="1">Telegram bilan bogʻlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
@@ -458,10 +459,10 @@ $('q').addEventListener('input', () => {
   const box = $('results');
   if (s.length < 2) { box.hidden = true; return; }
   const ppl = [...people.values()].filter((p) => norm(p.name).includes(s) || norm(p.nickname).includes(s)).slice(0, 8)
-    .map((p) => ({ k: '✦', t: p.name + (p.nickname ? ' @' + p.nickname : ''), s: DISTRICT.get(p.district)?.name || '', go: () => openProfile(p.id) }));
+    .map((p) => ({ k: ICON.sparkle, t: p.name + (p.nickname ? ' @' + p.nickname : ''), s: DISTRICT.get(p.district)?.name || '', go: () => openProfile(p.id) }));
   const places = [...AREAS.regions.map((r) => ({ a: r, region: true })), ...AREAS.districts.map((d) => ({ a: d }))]
     .filter(({ a }) => norm(a.name).includes(s)).slice(0, 8)
-    .map(({ a, region }) => ({ k: '⌖', t: a.name, s: region ? 'viloyat' : REGION.get(a.r).name, go: () => go(region ? { level: 'region', region: a.id } : { level: 'district', region: a.r, district: a.id }) }));
+    .map(({ a, region }) => ({ k: ICON.crosshair, t: a.name, s: region ? 'viloyat' : REGION.get(a.r).name, go: () => go(region ? { level: 'region', region: a.id } : { level: 'district', region: a.r, district: a.id }) }));
   hits = [...ppl, ...places];
   box.innerHTML = hits.length ? hits.map((h, i) => `<button type="button" role="option" data-i="${i}"><span class="k">${h.k}</span><span>${esc(h.t)}<br><small>${esc(h.s)}</small></span></button>`).join('') : '<p class="empty" style="padding:8px 12px">Hech narsa topilmadi.</p>';
   box.hidden = false;
@@ -475,7 +476,7 @@ const add = { step: 1, certs: [], district: null, platform: '', edit: null, cent
 function goalBlock(c, i) {
   const levelOpts = c.kind === 'CEFR' ? ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] : c.kind === 'TOPIK' ? ['', '1', '2', '3', '4', '5', '6'] : null;
   return `<div class="cert goal" data-ci="${i}">
-    <header><b class="goaltag">🎯 Maqsad</b><select data-f="kind" aria-label="Sertifikat turi">${['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].map((k) => `<option value="${k}"${k === c.kind ? ' selected' : ''}>${k}</option>`).join('')}</select>
+    <header><b class="goaltag">${ICON.target} Maqsad</b><select data-f="kind" aria-label="Sertifikat turi">${['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].map((k) => `<option value="${k}"${k === c.kind ? ' selected' : ''}>${k}</option>`).join('')}</select>
       <button class="link" type="button" data-drop-cert="${i}" style="color:var(--bad)">Olib tashlash</button></header>
     <div class="grid2">
       ${levelOpts ? `<label>Maqsad daraja<select data-f="level">${levelOpts.map((l) => `<option${l === (c.level || '') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`
@@ -599,7 +600,7 @@ function stepTo(n) {
   for (const s of document.querySelectorAll('#addForm [data-step]')) s.hidden = +s.dataset.step !== n;
   for (const li of document.querySelectorAll('.steps li')) li.classList.toggle('on', +li.dataset.s <= Math.min(n, 3));
   $('back').hidden = n === 1 || n === 4;
-  $('next').textContent = n === 3 ? (add.edit ? 'Saqlash' : 'Xaritaga qoʻshish ✦') : n === 4 ? 'Xaritada koʻrish' : n === 1 && !add.certs.length ? 'Sertifikatsiz davom etish' : 'Davom etish';
+  $('next').textContent = n === 3 ? (add.edit ? 'Saqlash' : 'Xaritaga qoʻshish') : n === 4 ? 'Xaritada koʻrish' : n === 1 && !add.certs.length ? 'Sertifikatsiz davom etish' : 'Davom etish';
   $('addErr').textContent = '';
   if (n === 3) { drawPlaces(); drawChosen(); }
 }
@@ -622,7 +623,7 @@ function updateMe() {
   for (const b of document.querySelectorAll('[data-me-action]')) {
     const lbl = b.querySelector('.lbl');
     if (lbl) lbl.textContent = me ? 'Profilim' : 'Qoʻshish';
-    else b.textContent = me ? '✦ Mening profilim' : '✦ Yulduzingizni qoʻshing';
+    else b.textContent = me ? 'Mening profilim' : 'Yulduzingizni qoʻshing';
     b.classList.toggle('has-me', !!me);
   }
 }
@@ -697,7 +698,7 @@ function liveStats() { $('liveStats').textContent = `${online} onlayn · ${peopl
 const phone = matchMedia('(max-width: 820px)');
 function feed(html) {
   const li = document.createElement('li'); li.innerHTML = html;
-  if (phone.matches && tab === 'map') toast('✦ ' + li.textContent); // the panel is hidden on phones
+  if (phone.matches && tab === 'map') toast(li.textContent); // the panel is hidden on phones
   $('feed').prepend(li);
   while ($('feed').children.length > 4) $('feed').lastChild.remove();
 }
@@ -766,7 +767,7 @@ async function drawCard(data) {
   ctx.font = '700 54px CardInter, system-ui, sans-serif';
   const wGet = ctx.measureText('get').width, wY = ctx.measureText('Yulduz').width, total = 62 + wGet + wY;
   let x = (W - total) / 2;
-  ctx.textAlign = 'left'; ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = 18; ctx.fillText('✦', x, 120); ctx.shadowBlur = 0;
+  ctx.textAlign = 'left'; ctx.fillStyle = GOLD; ctx.shadowColor = GOLD; ctx.shadowBlur = 18; drawSparkle(ctx, x + 14, 104, 14); ctx.shadowBlur = 0;
   ctx.fillStyle = INK; ctx.fillText('get', x + 62, 120); ctx.fillStyle = GOLD; ctx.fillText('Yulduz', x + 62 + wGet, 120);
   ctx.textAlign = 'center';
   // map of Uzbekistan with the person's district lit
@@ -812,9 +813,9 @@ async function drawCard(data) {
     ctx.fillStyle = MUTE; ctx.font = '600 44px CardInter, system-ui, sans-serif'; ctx.fillText('MAQSAD', W / 2, 1090);
     ctx.fillStyle = GOLD; ctx.shadowColor = 'rgba(255,211,107,.45)'; ctx.shadowBlur = 40; fitText(ctx, certLabel(goal), 700, 150, 980); ctx.fillText(certLabel(goal), W / 2, 1250); ctx.shadowBlur = 0;
     if (goal.date) { ctx.fillStyle = INK; ctx.font = '400 42px CardInter, system-ui, sans-serif'; ctx.fillText(`Imtihon: ${uzDate(goal.date)}`, W / 2, 1330); }
-    ctx.fillStyle = MUTE; ctx.font = '400 34px CardInter, system-ui, sans-serif'; ctx.fillText('Natija chiqqanda yulduzim yonadi ✦', W / 2, 1400);
+    ctx.fillStyle = MUTE; ctx.font = '400 34px CardInter, system-ui, sans-serif'; ctx.fillText('Natija chiqqanda yulduzim yonadi', W / 2, 1400);
   } else {
-    ctx.fillStyle = GOLD; ctx.font = '700 120px CardInter, system-ui, sans-serif'; ctx.fillText('✦', W / 2, 1220);
+    ctx.fillStyle = GOLD; ctx.font = '700 120px CardInter, system-ui, sans-serif'; drawSparkle(ctx, W / 2, 1190, 46);
     ctx.fillStyle = INK; ctx.font = '600 46px CardInter, system-ui, sans-serif'; ctx.fillText(`${districtName} yulduzi`, W / 2, 1300);
   }
   // badges
@@ -847,7 +848,7 @@ async function makeCard(id) {
   cardFile = new File([blob], 'getyulduz.png', { type: 'image/png' });
   const p = data.profile, s = data.stats[0], d = DISTRICT.get(p.district);
   const link = `${location.origin}/#p/${p.id}`;
-  const text = s ? `#${s.district.rank} ${s.kind} — ${d ? d.name : ''}da ✦ getYulduz xaritasida` : `${d ? d.name : ''} yulduzi ✦ getYulduz xaritasida`;
+  const text = s ? `#${s.district.rank} ${s.kind} — ${d ? d.name : ''}da · getYulduz xaritasida` : `${d ? d.name : ''} yulduzi · getYulduz xaritasida`;
   $('cardImg').src = cardUrl; $('cardImg').hidden = false; $('cardNote').hidden = true;
   $('cardSave').href = cardUrl; $('cardSave').hidden = false;
   $('cardTg').href = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`; $('cardTg').hidden = false;
@@ -911,7 +912,7 @@ function drawFilters() {
   $('rSort').hidden = !(rate.mode === 'districts' || rate.mode === 'centres');
   $('rRegion').closest('label').hidden = rate.mode === 'week';
   $('rCentre').hidden = !(people && rate.centre);
-  if (people && rate.centre) $('rCentre').innerHTML = `<span>🏫 ${esc(rate.centre.name)} oʻquvchilari</span><button type="button" aria-label="Filtrni olib tashlash">×</button>`;
+  if (people && rate.centre) $('rCentre').innerHTML = `<span>${ICON.school} ${esc(rate.centre.name)} oʻquvchilari</span><button type="button" aria-label="Filtrni olib tashlash">×</button>`;
 }
 $('rModes').addEventListener('click', (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return;
@@ -970,7 +971,7 @@ async function loadRating(live) {
           <span class="who"><b>${esc(r.name)}${mine ? ' <i>Siz</i>' : ''}</b><small>${esc(d ? d.name : '')}${d && !rate.region ? ', ' + esc(REGION.get(d.r).name) : ''}${r.nickname ? ' · @' + esc(r.nickname) : ''}</small></span>
           <span class="sc">${scoreHTML(rate.kind, r)}</span>
         </button></li>`;
-    }).join('') : `<li class="none"><p>${rate.mode === 'week' ? `Bu hafta hali yangi ${esc(rate.kind)} natijasi yoʻq.` : `Bu yerda hali ${esc(rate.kind)} natijasi yoʻq.`}</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+    }).join('') : `<li class="none"><p>${rate.mode === 'week' ? `Bu hafta hali yangi ${esc(rate.kind)} natijasi yoʻq.` : `Bu yerda hali ${esc(rate.kind)} natijasi yoʻq.`}</p><button class="btn gold" type="button" data-me-add>${ICON.sparkle} Birinchi boʻling</button></li>`;
   } else {
     const isD = rate.mode === 'districts';
     const label = (r) => (isD ? DISTRICT.get(r.district)?.name || '' : r.name);
@@ -980,7 +981,7 @@ async function loadRating(live) {
     if (data.rows.length >= 2 && rate.sort === 'stars') {
       const [a, b] = data.rows;
       $('rDuel').hidden = false;
-      $('rDuel').innerHTML = `<div class="vs"><span><b>${esc(label(a))}</b><em>${a.stars} ✦</em></span><i>vs</i><span><b>${esc(label(b))}</b><em>${b.stars} ✦</em></span></div>
+      $('rDuel').innerHTML = `<div class="vs"><span><b>${esc(label(a))}</b><em>${a.stars} ${ICON.sparkle}</em></span><i>vs</i><span><b>${esc(label(b))}</b><em>${b.stars} ${ICON.sparkle}</em></span></div>
         <p>${isD ? 'Doʻstlaringni chaqir — tumaningni yuqoriga olib chiq!' : 'Oʻquvchilaringizni chaqiring — markazingizni yuqoriga olib chiqing!'}</p>`;
     }
     $('board').innerHTML = data.rows.length ? data.rows.map((r) => {
@@ -990,9 +991,9 @@ async function loadRating(live) {
         <button type="button" ${isD ? `data-gd="${esc(r.district)}"` : `data-gc="${esc(r.id)}" data-gcn="${esc(r.name)}"`}>
           <span class="rk">${r.rank}</span>
           <span class="who"><b>${esc(label(r))}${mineHere ? ' <i>Siz</i>' : ''}</b><small>${esc(sub(r))}</small></span>
-          <span class="sc"><b>${r.stars} ✦</b><small>${esc(AVG_NOTE[rate.kind])}: ${avgText(rate.kind, r.avg)}</small></span>
+          <span class="sc"><b>${r.stars} ${ICON.sparkle}</b><small>${esc(AVG_NOTE[rate.kind])}: ${avgText(rate.kind, r.avg)}</small></span>
         </button></li>`;
-    }).join('') : `<li class="none"><p>${isD ? `Hali ${esc(rate.kind)} natijalari yoʻq.` : 'Hali tasdiqlangan markazlar yoʻq.'}</p><button class="btn gold" type="button" data-me-add>✦ Birinchi boʻling</button></li>`;
+    }).join('') : `<li class="none"><p>${isD ? `Hali ${esc(rate.kind)} natijalari yoʻq.` : 'Hali tasdiqlangan markazlar yoʻq.'}</p><button class="btn gold" type="button" data-me-add>${ICON.sparkle} Birinchi boʻling</button></li>`;
   }
   if (live) { $('rLive').classList.remove('blink'); void $('rLive').offsetWidth; $('rLive').classList.add('blink'); }
 }
@@ -1040,3 +1041,15 @@ async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 start();
+
+// Four-point sparkle for the rank card canvas (canvas cannot draw SVG).
+function drawSparkle(ctx, x, y, r) {
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.closePath();
+  ctx.fill();
+}

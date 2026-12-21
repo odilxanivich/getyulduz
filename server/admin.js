@@ -77,7 +77,7 @@ export function mountAdmin(route) {
       rows: rows.map((r) => ({
         id: r.id, name: r.name, nickname: r.nickname, region: r.region_id, district: r.district_id, place: DISTRICT.get(r.district_id)?.name || '',
         demo: !!r.demo, t: Number(r.created_at), centre: r.centre, files: Number(r.files), claps: Number(r.claps),
-        certs: certs.filter((c) => c.profile_id === r.id).map((c) => (c.goal ? '🎯 ' : '') + certText(c)),
+        certs: certs.filter((c) => c.profile_id === r.id).map((c) => (c.goal ? 'Maqsad: ' : '') + certText(c)),
       })),
     });
   });

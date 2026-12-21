@@ -391,3 +391,6 @@ input:not([type=checkbox]),select{height:44px;border-radius:10px;border:1px soli
   .mine .btn:last-child{grid-column:auto}
   .sheet{left:6px;right:6px;padding:14px}
 }
+
+/* inline icons */
+.ico{width:1em;height:1em;vertical-align:-0.15em;display:inline-block;flex:none}

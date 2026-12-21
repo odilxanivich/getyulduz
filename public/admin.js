@@ -101,7 +101,7 @@ async function overview() {
       <div class="kpi"><b>${fmtN(c.certificates)}</b><span>Natijalar</span></div>
       <div class="kpi"><b>${fmtN(c.goalOnly)}</b><span>Faqat maqsad (xira)</span></div>
       <div class="kpi"><b>${fmtN(c.files)}</b><span>Yuklangan fayllar</span></div>
-      <div class="kpi"><b>${fmtN(c.claps)}</b><span>👏 jami</span></div>
+      <div class="kpi"><b>${fmtN(c.claps)}</b><span>Tabriklashlar jami</span></div>
       <div class="kpi"><b>${fmtN(c.waitlist)}</b><span>Doʻkon navbati</span></div>
       <div class="kpi"><b>${fmtN(c.centresPending)}</b><span>Markaz kutmoqda</span></div>
       <div class="kpi"><b>${fmtN(c.posts7)}</b><span>Kanal postlari (7 kun)${c.postsFailed7 ? ` · ${c.postsFailed7} xato` : ''}</span></div>
@@ -153,7 +153,7 @@ async function loadProfiles() {
   actions(`<span class="muted">${fmtN(d.total)} ta</span>`);
   $('ptable').innerHTML = d.rows.length ? `
     <div class="tablewrap"><table>
-      <thead><tr><th>Ism</th><th>Joy</th><th>Natijalar</th><th>Markaz</th><th class="num">Fayl</th><th class="num">👏</th><th>Qoʻshilgan</th></tr></thead>
+      <thead><tr><th>Ism</th><th>Joy</th><th>Natijalar</th><th>Markaz</th><th class="num">Fayl</th><th class="num">Tabrik</th><th>Qoʻshilgan</th></tr></thead>
       <tbody>${d.rows.map((r) => `<tr class="click" data-id="${esc(r.id)}" tabindex="0">
         <td><b>${esc(r.name)}</b>${r.demo ? '<span class="tag">namuna</span>' : ''}${r.nickname ? `<span class="sub">@${esc(r.nickname)}</span>` : ''}</td>
         <td>${esc(r.place)}<span class="sub">${esc(REGION.get(r.region)?.name || '')}</span></td>
@@ -187,7 +187,7 @@ async function openProfile(id) {
       <dt>Username</dt><dd>${p.nickname ? '@' + esc(p.nickname) + (p.platform ? ` <span class="muted">(${esc(p.platform)})</span>` : '') : '—'}</dd>
       <dt>Joy</dt><dd>${esc(p.place)}, ${esc(p.regionName)}${p.show_full ? '' : ' <span class="muted">(faqat viloyat koʻrinadi)</span>'}</dd>
       <dt>Markaz</dt><dd>${p.centre ? `${esc(p.centre.name)} <span class="muted">· ${p.centre.status === 'approved' ? 'tasdiqlangan' : 'kutmoqda'}</span>` : '—'}</dd>
-      <dt>👏</dt><dd>${p.claps}</dd>
+      <dt>Tabriklar</dt><dd>${p.claps}</dd>
       <dt>Qoʻshilgan</dt><dd>${fmtTime(p.created_at)}${Number(p.updated_at) !== Number(p.created_at) ? ` <span class="muted">· oʻzgargan ${fmtTime(p.updated_at)}</span>` : ''}</dd>
       <dt>ID</dt><dd><code>${esc(p.id)}</code></dd>
     </dl>
@@ -205,7 +205,7 @@ async function openProfile(id) {
         <button class="b sm" type="button" data-file="${esc(u.id)}">Ochish</button></div>`).join('') : '<p class="muted">Fayl yuklanmagan.</p>'}
     </div>
     <div class="btnrow">
-      <a class="b" href="/#p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Saytda ochish ↗</a>
+      <a class="b" href="/#p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Saytda ochish</a>
       <button class="b" type="button" data-relink="${esc(p.id)}">Yangi tahrir havolasi</button>
       <button class="b solid" type="button" data-del="${esc(p.id)}">Profilni oʻchirish</button>
     </div>
@@ -298,7 +298,7 @@ async function channel() {
     <div class="grid2">
       <div class="panel"><h2>Yangilik yuborish <small>${esc(d.channel)} kanaliga</small></h2>
         <div class="compose">
-          <textarea id="news" maxlength="4000" placeholder="Masalan: Bugun 100-yulduz qoʻshildi! ✦" ${d.enabled ? '' : 'disabled'}></textarea>
+          <textarea id="news" maxlength="4000" placeholder="Masalan: Bugun 100-yulduz qoʻshildi!" ${d.enabled ? '' : 'disabled'}></textarea>
           <div class="row"><span class="fine"><span id="newsCount">0</span> / 4000 · havolalar avtomatik ochiladi</span>
             <button class="b solid" type="button" id="send" ${d.enabled ? '' : 'disabled'}>Kanalga yuborish</button></div>
           <div class="preview" id="preview"></div>
@@ -322,7 +322,7 @@ async function channel() {
       <div class="panel"><h2>Avtomatik postlar</h2>
         <div class="switches">${Object.entries({ star: 'Yangi yulduz (natija bilan)', goal: 'Yangi maqsad', lit: 'Yulduz yondi (maqsad → natija)', better: 'Yangi yoki yaxshilangan natija', weekly: 'Hafta yulduzlari (dushanba 09:00)' })
           .map(([k, l]) => `<label class="switch"><span>${esc(l)}</span><input type="checkbox" data-auto="${k}"${s.auto[k] ? ' checked' : ''}></label>`).join('')}</div>
-        <p class="fine" style="margin-top:10px">👏, ism/joy oʻzgarishi, oʻchirish va namuna profillar hech qachon post qilinmaydi. Avto-postlar soatiga 80 tagacha.</p>
+        <p class="fine" style="margin-top:10px">Tabriklashlar, ism/joy oʻzgarishi, oʻchirish va namuna profillar hech qachon post qilinmaydi. Avto-postlar soatiga 80 tagacha.</p>
       </div>
       <div class="panel"><h2>Tarix <small>oxirgi 100 ta</small></h2>
         <div id="posts">${d.posts.length ? d.posts.map((p) => `<div class="post">
@@ -339,7 +339,7 @@ async function channel() {
     if (text.length < 2) return toast('Matn boʻsh.');
     if (!confirm(`${d.channel} kanaliga yuborilsinmi?\n\n${text.slice(0, 300)}${text.length > 300 ? '…' : ''}`)) return;
     $('send').disabled = true;
-    try { const r = await api('/api/admin/channel/send', { method: 'POST', json: { text } }); if (r.ok) { toast('Yuborildi ✓'); ta.value = ''; upd(); channel(); } }
+    try { const r = await api('/api/admin/channel/send', { method: 'POST', json: { text } }); if (r.ok) { toast('Yuborildi'); ta.value = ''; upd(); channel(); } }
     catch (e) { toast('Yuborilmadi: ' + errText(e)); }
     finally { $('send').disabled = false; }
   };

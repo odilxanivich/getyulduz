@@ -150,3 +150,5 @@ h1{font-size:clamp(38px,5.2vw,60px);line-height:1.04;letter-spacing:-.035em;marg
 .note{margin:0;font-size:12.5px;color:var(--dim)}
 .err{margin:0;min-height:20px;font-size:14px;color:#e5908f}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:var(--ink);color:#0a0b0d;padding:12px 18px;border-radius:10px;font-weight:600;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 12px 30px rgb(0 0 0/.4)}
+
+.ico{width:1em;height:1em;vertical-align:-0.15em;display:inline-block;flex:none}

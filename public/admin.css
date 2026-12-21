@@ -190,3 +190,104 @@ td .sub{display:block;color:var(--mute);font-size:11px}
 .rv{display:grid;gap:2px}
 .rv small{color:var(--mute);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
 .rv input{height:30px;font-size:12px}
+
+/* ICON (inline svg) */
+.ico{width:1em;height:1em;vertical-align:-0.15em;display:inline-block;flex:none}
+
+/* ADMIN PANEL: black and white, easy to read. Applies only once the shell is visible (the login gate above stays as it is). */
+html:has(#shell:not([hidden])){background:#fff}
+body:has(#shell:not([hidden])){--bg:#fff;--bg2:#f4f4f4;--panel:#fff;--line:#d4d4d4;--line2:#111;--g:#111;--gdim:#111;--mute:#444;--red:#111;--amber:#111;
+  background:#fff;color:#111;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:0}
+body:has(#shell:not([hidden]))::before,body:has(#shell:not([hidden]))::after{display:none}
+body:has(#shell:not([hidden])) .logo{font-size:17px;letter-spacing:0;text-transform:none;text-shadow:none;color:#111}
+body:has(#shell:not([hidden])) .logo::before{content:none}
+body:has(#shell:not([hidden])) .logo span{border:2px solid #111;color:#111;font-size:12px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) code{background:#f0f0f0;color:#111;border:1px solid #111}
+body:has(#shell:not([hidden])) :focus-visible{outline:3px solid #111;outline-offset:2px}
+body:has(#shell:not([hidden])) a{color:#111}
+body:has(#shell:not([hidden])) .b{height:40px;padding:0 16px;border:2px solid #111;background:#fff;color:#111;font-size:15px;font-weight:600;letter-spacing:0;text-transform:none;border-radius:0}
+body:has(#shell:not([hidden])) .b::before,body:has(#shell:not([hidden])) .b::after{content:none}
+body:has(#shell:not([hidden])) .b:hover{background:#111;color:#fff;box-shadow:none}
+body:has(#shell:not([hidden])) .b.solid{background:#111;color:#fff;border-color:#111}
+body:has(#shell:not([hidden])) .b.solid:hover{background:#fff;color:#111}
+body:has(#shell:not([hidden])) .b.sm{height:34px;font-size:14px;padding:0 12px}
+body:has(#shell:not([hidden])) .b.ghost{border-color:#111;color:#111;border-style:dashed}
+body:has(#shell:not([hidden])) .b.danger{border-color:#111;color:#111;border-style:double;border-width:4px}
+body:has(#shell:not([hidden])) .b.danger:hover{background:#111;color:#fff;box-shadow:none}
+body:has(#shell:not([hidden])) .b:disabled{opacity:.4}
+body:has(#shell:not([hidden])) input,body:has(#shell:not([hidden])) select,body:has(#shell:not([hidden])) textarea{height:42px;border:2px solid #111;background:#fff;color:#111;font-size:15px;border-radius:0}
+body:has(#shell:not([hidden])) textarea{height:auto;min-height:44px}
+body:has(#shell:not([hidden])) input::placeholder,body:has(#shell:not([hidden])) textarea::placeholder{color:#777}
+body:has(#shell:not([hidden])) input:focus,body:has(#shell:not([hidden])) select:focus,body:has(#shell:not([hidden])) textarea:focus{box-shadow:0 0 0 2px #fff,0 0 0 4px #111;outline:none}
+body:has(#shell:not([hidden])) .err{color:#111;text-shadow:none;font-size:15px}
+body:has(#shell:not([hidden])) .muted{color:#444}
+body:has(#shell:not([hidden])) .fine{color:#333;font-size:14px}
+body:has(#shell:not([hidden])) .warn{color:#111;font-size:14px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) .side{background:#fff;border-right:2px solid #111;gap:18px}
+body:has(#shell:not([hidden])) .blocks a{border:2px solid #111;color:#111;padding:10px 12px;background:#fff}
+body:has(#shell:not([hidden])) .blocks a:hover{background:#eee;color:#000}
+body:has(#shell:not([hidden])) .blocks a b{font-size:15px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) .blocks a small{color:#333;font-size:13px}
+body:has(#shell:not([hidden])) .blocks a[aria-current]{background:#111;color:#fff;border-color:#111;box-shadow:none}
+body:has(#shell:not([hidden])) .blocks a[aria-current] small{color:#fff}
+body:has(#shell:not([hidden])) .blocks a[aria-current]::before{content:none}
+body:has(#shell:not([hidden])) .blocks i{background:#111;color:#fff;border-radius:0}
+body:has(#shell:not([hidden])) .sidefoot a,body:has(#shell:not([hidden])) .sidefoot button{border:2px solid #111;color:#111;font-size:15px;text-transform:none;letter-spacing:0;background:#fff}
+body:has(#shell:not([hidden])) .sidefoot a:hover,body:has(#shell:not([hidden])) .sidefoot button:hover{background:#111;color:#fff;border-color:#111}
+body:has(#shell:not([hidden])) .top{background:#fff;border-bottom:2px solid #111;backdrop-filter:none}
+body:has(#shell:not([hidden])) .top h1{font-size:22px;letter-spacing:0;text-transform:none;text-shadow:none;color:#111}
+body:has(#shell:not([hidden])) .top h1::before{content:none}
+body:has(#shell:not([hidden])) .panel{border:2px solid #111;background:#fff;padding:18px}
+body:has(#shell:not([hidden])) .panel::before{display:none}
+body:has(#shell:not([hidden])) .panel>h2{color:#111;font-size:18px;letter-spacing:0;text-transform:none;font-weight:700}
+body:has(#shell:not([hidden])) .panel>h2 small{color:#444;font-size:14px}
+body:has(#shell:not([hidden])) .kpi{background:#fff;border:2px solid #111;padding:14px 16px}
+body:has(#shell:not([hidden])) .kpi b{color:#111;text-shadow:none;font-size:32px;font-weight:700}
+body:has(#shell:not([hidden])) .kpi span{color:#222;font-size:14px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) .kpi.dark{background:#111;border-color:#111}
+body:has(#shell:not([hidden])) .kpi.dark b{color:#fff}
+body:has(#shell:not([hidden])) .kpi.dark span{color:#fff}
+body:has(#shell:not([hidden])) .bars{border-bottom:2px solid #111}
+body:has(#shell:not([hidden])) .bars i{background:#111;box-shadow:none}
+body:has(#shell:not([hidden])) .bars small{color:#222;font-size:13px}
+body:has(#shell:not([hidden])) .bars em{color:#111;font-size:13px}
+body:has(#shell:not([hidden])) .hbars div{font-size:15px}
+body:has(#shell:not([hidden])) .hbars i{background:#111;box-shadow:none}
+body:has(#shell:not([hidden])) .hbars span{color:#111}
+body:has(#shell:not([hidden])) .hbars b{color:#111}
+body:has(#shell:not([hidden])) .status div{border-bottom:1px solid #bbb}
+body:has(#shell:not([hidden])) .status dt{color:#333}
+body:has(#shell:not([hidden])) .status dd{color:#111}
+body:has(#shell:not([hidden])) .dot{border:2px solid #111}
+body:has(#shell:not([hidden])) .dot.on{background:#111;border-color:#111;box-shadow:none}
+body:has(#shell:not([hidden])) th{background:#111;color:#fff;font-size:14px;letter-spacing:0;text-transform:none;border-bottom:0;padding:10px 12px}
+body:has(#shell:not([hidden])) table{font-size:15px}
+body:has(#shell:not([hidden])) td{color:#111;border-bottom:1px solid #bbb;padding:11px 12px}
+body:has(#shell:not([hidden])) td .sub{color:#333;font-size:14px}
+body:has(#shell:not([hidden])) .tablewrap{border:2px solid #111;background:#fff}
+body:has(#shell:not([hidden])) tbody tr.click:hover td{background:#eee;color:#000}
+body:has(#shell:not([hidden])) .tag{border:2px solid #111;color:#111;font-size:13px;letter-spacing:0;text-transform:none;padding:0 6px}
+body:has(#shell:not([hidden])) .tag.fill{background:#111;color:#fff}
+body:has(#shell:not([hidden])) .empty{color:#333}
+body:has(#shell:not([hidden])) .crow{border-top:1px solid #bbb}
+body:has(#shell:not([hidden])) .crow .who small{color:#333}
+body:has(#shell:not([hidden])) .preview{border:2px dashed #111;background:#fff;color:#111;font-size:15px}
+body:has(#shell:not([hidden])) .preview:empty::before{color:#555}
+body:has(#shell:not([hidden])) .switch{border-bottom:1px solid #bbb}
+body:has(#shell:not([hidden])) .switch input{border:2px solid #111;background:#fff}
+body:has(#shell:not([hidden])) .switch input::after{background:#111}
+body:has(#shell:not([hidden])) .switch input:checked::after{background:#111;box-shadow:none}
+body:has(#shell:not([hidden])) .switch input:checked{box-shadow:none}
+body:has(#shell:not([hidden])) .post{border-top:1px solid #bbb}
+body:has(#shell:not([hidden])) .post header{color:#333;font-size:13px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) .post p{color:#111;font-size:15px}
+body:has(#shell:not([hidden])) .drawer{background:rgb(0 0 0/.5)}
+body:has(#shell:not([hidden])) .drawerbox{background:#fff;border-left:2px solid #111;box-shadow:none}
+body:has(#shell:not([hidden])) .drawerbox header{background:#fff;border-bottom:2px solid #111}
+body:has(#shell:not([hidden])) .drawerbox h2{color:#111;font-size:19px;letter-spacing:0;text-transform:none}
+body:has(#shell:not([hidden])) .kv dt{color:#333;font-size:14px}
+body:has(#shell:not([hidden])) .kv dd{color:#111;font-size:15px}
+body:has(#shell:not([hidden])) .toast{background:#111;color:#fff;border:2px solid #111;box-shadow:none;font-size:15px;letter-spacing:0;font-weight:600}
+@media(max-width:900px){
+  body:has(#shell:not([hidden])) .blocks a small{display:none}
+}

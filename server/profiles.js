@@ -1,4 +1,4 @@
-// Profiles (stars on the map), their certificates and goals, badges, 👏, and the certificate upload/scan step.
+// Profiles (stars on the map), their certificates and goals, badges, claps, and the certificate upload/scan step.
 import { db } from './db.js';
 import { files } from './files.js';
 import { HttpError, json, newId, sha, now, readBody, readJson, text, num, allow, ipOf, isAdmin } from './lib.js';
@@ -143,10 +143,10 @@ async function postNew(p, certs) {
   const goals = certs.filter((c) => c.goal);
   const first = (await db.get(SQL.firstIn, p.district_id, 0))?.id === p.id;
   const lines = best
-    ? ['✦ Yangi yulduz!', `${p.name} — ${certText(best)}`, `📍 ${placeText(p.district_id)}`]
-    : goals.length ? ['🎯 Yangi maqsad', `${p.name} — ${goals.map(goalText).join(', ')}`, `📍 ${placeText(p.district_id)}`]
-      : ['✦ Yangi yulduz!', p.name, `📍 ${placeText(p.district_id)}`];
-  if (first) lines.push(`🥇 ${DISTRICT.get(p.district_id).name}dagi birinchi yulduz!`);
+    ? ['Yangi yulduz!', `${p.name} — ${certText(best)}`, `${placeText(p.district_id)}`]
+    : goals.length ? ['Yangi maqsad', `${p.name} — ${goals.map(goalText).join(', ')}`, `${placeText(p.district_id)}`]
+      : ['Yangi yulduz!', p.name, `${placeText(p.district_id)}`];
+  if (first) lines.push(`Birinchi: ${DISTRICT.get(p.district_id).name}dagi birinchi yulduz!`);
   lines.push('', link(p.id));
   post(lines.join('\n'), best || !goals.length ? 'star' : 'goal');
 }
@@ -156,24 +156,24 @@ function postChanges(p, before, after) {
   let kind = 'better';
   if (!was.size && now_.size) {
     kind = 'lit';
-    lines.push('🌟 Yulduz yondi!', `${p.name} natijasini qoʻshdi:`);
+    lines.push('Yulduz yondi!', `${p.name} natijasini qoʻshdi:`);
     for (const c of now_.values()) {
       const g = before.find((x) => x.goal && x.kind === c.kind);
       const hit = g && metric(c) >= metric(g);
-      lines.push(`• ${certText(c)}${g ? ` (maqsad: ${certText(g).replace(c.kind + ' ', '')}${hit ? ' ✅' : ''})` : ''}`);
+      lines.push(`• ${certText(c)}${g ? ` (maqsad: ${certText(g).replace(c.kind + ' ', '')}${hit ? ' (bajarildi)' : ''})` : ''}`);
     }
   } else {
     const better = [...now_.values()].filter((c) => !was.has(c.kind) || c.m > was.get(c.kind).m);
     if (better.length) {
-      lines.push('📈 Yangi natija', `${p.name}:`);
+      lines.push('Yangi natija', `${p.name}:`);
       for (const c of better) lines.push(`• ${was.has(c.kind) ? `${certText(was.get(c.kind))} → ` : ''}${certText(c)}`);
     }
   }
   const oldGoals = new Set(before.filter((c) => c.goal).map((c) => c.kind + certText(c)));
   const newGoals = after.filter((c) => c.goal && !oldGoals.has(c.kind + certText(c)) && !now_.has(c.kind));
-  if (!lines.length && newGoals.length) { kind = 'goal'; lines.push('🎯 Yangi maqsad', `${p.name} — ${newGoals.map(goalText).join(', ')}`); }
+  if (!lines.length && newGoals.length) { kind = 'goal'; lines.push('Yangi maqsad', `${p.name} — ${newGoals.map(goalText).join(', ')}`); }
   if (!lines.length) return false;
-  lines.push(`📍 ${placeText(p.district_id)}`, '', link(p.id));
+  lines.push(`${placeText(p.district_id)}`, '', link(p.id));
   post(lines.join('\n'), kind);
   return !was.size && now_.size > 0;
 }
@@ -265,7 +265,7 @@ export function mountProfiles(route) {
     json(res, 200, { ok: true });
   });
 
-  // 👏 once per browser per profile.
+  // One clap per browser per profile.
   // Owner asks for a one-time link to connect this profile to their Telegram account.
   route('POST', /^\/api\/profiles\/([\w-]{6,40})\/tg-link$/, async (req, res, [id]) => {
     if (!allow('tglink:' + ipOf(req), 20, 3600_000)) throw new HttpError(429, 'slow_down');

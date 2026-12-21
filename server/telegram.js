@@ -89,7 +89,7 @@ async function linkProfile(from, code, say) {
   await db.run('DELETE FROM tg_links WHERE code_hash = ?', h);
   if (!row || now() - Number(row.created_at) > 30 * 60_000) return say('Havola eskirgan yoki notoʻgʻri. Saytda profilingizdan yangi havola oling.');
   await db.run('UPDATE profiles SET owner_tg = ? WHERE id = ?', from, row.profile_id);
-  return say(`✅ “${row.name}” profili shu Telegram hisobingizga bogʻlandi.\n\nSaytga kira olmasangiz, shu botga /tahrir deb yozing — yangi tahrir havolasi yuboriladi.`);
+  return say(`“${row.name}” profili shu Telegram hisobingizga bogʻlandi.\n\nSaytga kira olmasangiz, shu botga /tahrir deb yozing — yangi tahrir havolasi yuboriladi.`);
 }
 
 // /tahrir: send a fresh edit link for the profiles this Telegram account owns. Old links stop working.
@@ -126,7 +126,7 @@ export async function onUpdate(update) {
   if (news) {
     if (!isAdmin) return say(`Ruxsat yoʻq. Sizning ID: ${from} — uni admin panelga qoʻshing.`);
     const r = await post(news[1].trim(), 'news');
-    return say(r.ok ? `✅ ${CHAT} kanaliga yuborildi.` : `❌ Yuborilmadi: ${r.error}`);
+    return say(r.ok ? `${CHAT} kanaliga yuborildi.` : `Yuborilmadi: ${r.error}`);
   }
   if (isAdmin) return say('Kanalga yuborish uchun: news Matn…');
 }

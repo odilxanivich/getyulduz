@@ -32,7 +32,7 @@ const SCHEMA = [
   // goal = 1: a target the person is preparing for (dim star), not a result.
   `ALTER TABLE certificates ADD COLUMN IF NOT EXISTS goal INTEGER NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS certs_created ON certificates(created_at)`,
-  // One 👏 per browser per profile.
+  // One clap per browser per profile.
   `CREATE TABLE IF NOT EXISTS claps (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, device TEXT NOT NULL,
     created_at BIGINT NOT NULL, PRIMARY KEY (profile_id, device))`,

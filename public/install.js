@@ -20,19 +20,19 @@ function detect() {
   const iosVer = (ua.match(/OS (\d+)_(\d+)/) || []).slice(1).map(Number);
   const iosModern = iosVer.length && (iosVer[0] > 16 || (iosVer[0] === 16 && iosVer[1] >= 4)); // any iOS browser can add to Home Screen
   // In-app browsers can't install: send people to a real browser.
-  const inApp = [[/NAVER\(inapp|NAVER\//, 'Naver ilovasi', '⋯ yoki ⋮ → “Boshqa brauzerda ochish”'], [/Instagram/, 'Instagram', '⋯ → “Brauzerda ochish”'],
-    [/FBAN|FBAV|FB_IAB/, 'Facebook', '⋯ → “Brauzerda ochish”'], [/KAKAOTALK/, 'KakaoTalk', '⋮ → “Boshqa brauzerda ochish”'], [/Line\//, 'LINE', '⋮ → “Brauzerda ochish”'],
-    [/Telegram/, 'Telegram', '⋮ → “Brauzerda ochish”']].find(([re]) => re.test(ua));
+  const inApp = [[/NAVER\(inapp|NAVER\//, 'Naver ilovasi', 'Menyu → “Boshqa brauzerda ochish”'], [/Instagram/, 'Instagram', 'Menyu → “Brauzerda ochish”'],
+    [/FBAN|FBAV|FB_IAB/, 'Facebook', 'Menyu → “Brauzerda ochish”'], [/KAKAOTALK/, 'KakaoTalk', 'Menyu → “Boshqa brauzerda ochish”'], [/Line\//, 'LINE', 'Menyu → “Brauzerda ochish”'],
+    [/Telegram/, 'Telegram', 'Menyu → “Brauzerda ochish”']].find(([re]) => re.test(ua));
   if (inApp) return { kind: 'inapp', name: inApp[1], steps: [inApp[2], 'Ochilgan brauzerda “Oʻrnatish”ni bosing'] };
-  if (android && /; wv\)/.test(ua)) return { kind: 'inapp', name: 'Ilova ichidagi brauzer', steps: ['⋮ → “Brauzerda ochish” (Chrome)', 'Chrome’da “Oʻrnatish”ni bosing'] };
+  if (android && /; wv\)/.test(ua)) return { kind: 'inapp', name: 'Ilova ichidagi brauzer', steps: ['Menyu → “Brauzerda ochish” (Chrome)', 'Chrome’da “Oʻrnatish”ni bosing'] };
   if (ios) {
-    if (!/Safari\//.test(ua)) return { kind: 'inapp', name: 'Ilova ichidagi brauzer', steps: ['Havolani Safari’da oching', 'Ulashish ⎙ → “Bosh ekranga qoʻshish”'] };
+    if (!/Safari\//.test(ua)) return { kind: 'inapp', name: 'Ilova ichidagi brauzer', steps: ['Havolani Safari’da oching', 'Ulashish → “Bosh ekranga qoʻshish”'] };
     const name = /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : /EdgiOS/.test(ua) ? 'Edge' : /OPiOS|OPT\//.test(ua) ? 'Opera' : /Whale/.test(ua) ? 'Whale' : /YaBrowser/.test(ua) ? 'Yandex' : 'Safari';
-    if (name !== 'Safari' && !iosModern) return { kind: 'switch', name, steps: ['Havolani nusxalang va Safari’da oching', 'Ulashish ⎙ → “Bosh ekranga qoʻshish”'] };
-    return { kind: 'steps', name, steps: [name === 'Safari' ? 'Pastdagi Ulashish ⎙ tugmasini bosing' : 'Manzil qatoridagi Ulashish ⎙ tugmasini bosing', '“Bosh ekranga qoʻshish” (Add to Home Screen) ni tanlang', '“Qoʻshish”ni bosing'] };
+    if (name !== 'Safari' && !iosModern) return { kind: 'switch', name, steps: ['Havolani nusxalang va Safari’da oching', 'Ulashish → “Bosh ekranga qoʻshish”'] };
+    return { kind: 'steps', name, steps: [name === 'Safari' ? 'Pastdagi Ulashish tugmasini bosing' : 'Manzil qatoridagi Ulashish tugmasini bosing', '“Bosh ekranga qoʻshish” (Add to Home Screen) ni tanlang', '“Qoʻshish”ni bosing'] };
   }
   if (/Firefox\//.test(ua)) {
-    return android ? { kind: 'steps', name: 'Firefox', steps: ['⋮ menyu → “Oʻrnatish” yoki “Bosh ekranga qoʻshish”'] }
+    return android ? { kind: 'steps', name: 'Firefox', steps: ['Menyu → “Oʻrnatish” yoki “Bosh ekranga qoʻshish”'] }
       : { kind: 'switch', name: 'Firefox', steps: ['Havolani nusxalang', 'Chrome, Edge, Brave yoki Safari’da oching va “Oʻrnatish”ni bosing'] }; // also Tor Browser
   }
   if (/Macintosh/.test(ua) && /Version\/\d+.*Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) {
@@ -44,9 +44,9 @@ function detect() {
   const name = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Whale\//.test(ua) ? 'Whale'
     : /YaBrowser/.test(ua) ? 'Yandex' : navigator.brave ? 'Brave' : 'Chrome';
   const steps = android
-    ? { 'Samsung Internet': ['☰ menyu → “Sahifa qoʻshish” → “Bosh ekran”'], Edge: ['… menyu → “Telefonga qoʻshish”'] }[name] || ['⋮ menyu → “Ilovani oʻrnatish” yoki “Bosh ekranga qoʻshish”']
-    : { Edge: ['… menyu → “Ilovalar” → “Ushbu saytni ilova sifatida oʻrnatish”'], Whale: ['⋮ menyu → “Ilova sifatida oʻrnatish”'] }[name]
-      || ['Manzil qatoridagi ⊕ “Oʻrnatish” belgisini bosing', 'yoki ⋮ menyu → “Ilovani oʻrnatish”'];
+    ? { 'Samsung Internet': ['Menyu → “Sahifa qoʻshish” → “Bosh ekran”'], Edge: ['Menyu → “Telefonga qoʻshish”'] }[name] || ['Menyu → “Ilovani oʻrnatish” yoki “Bosh ekranga qoʻshish”']
+    : { Edge: ['Menyu → “Ilovalar” → “Ushbu saytni ilova sifatida oʻrnatish”'], Whale: ['Menyu → “Ilova sifatida oʻrnatish”'] }[name]
+      || ['Manzil qatoridagi “Oʻrnatish” belgisini bosing', 'yoki Menyu → “Ilovani oʻrnatish”'];
   return { kind: 'chromium', name, steps };
 }
 
@@ -99,7 +99,7 @@ function show() {
       deferred = null;
       if (outcome === 'accepted') { remember({ installed: true }); close(); } else { remember({ until: Date.now() + 14 * 86_400_000 }); close(); }
     } else if (e.target.closest('[data-copy]')) {
-      try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Nusxalandi ✓'; } catch { e.target.textContent = location.href; }
+      try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Nusxalandi'; } catch { e.target.textContent = location.href; }
     }
   });
   document.body.append(box);

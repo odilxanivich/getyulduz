@@ -1,3 +1,4 @@
+import { ICON } from './icons.js';
 // About page: live counters and the merch waitlist.
 // Product photos live in /images/merch/<file>. Replace those PNGs with real photos (same names, 4:5, e.g. 1200×1500).
 // Edit names, prices and text in PRODUCTS below.
@@ -30,7 +31,7 @@ function draw() {
     <div class="pinfo"><h3>${esc(p.name)}</h3><span class="price">${som(p.price)}</span></div>
     <p>${esc(p.text)}</p>
     <div class="pfoot"><span class="waiting">${counts[p.id] ? `${fmt(counts[p.id])} kishi kutmoqda` : 'Kutish roʻyxati ochiq'}</span>
-      ${joined[p.id] ? '<button class="join" type="button" disabled>✓ Roʻyxatdasiz</button>' : `<button class="join" type="button" data-p="${p.id}">Kutish roʻyxati</button>`}</div>
+      ${joined[p.id] ? `<button class="join" type="button" disabled>${ICON.check} Roʻyxatdasiz</button>` : `<button class="join" type="button" data-p="${p.id}">Kutish roʻyxati</button>`}</div>
   </article>`).join('');
 }
 async function loadCounts() {

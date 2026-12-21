@@ -122,10 +122,10 @@ async function weekly() {
   for (const kind of RANKED) {
     const { list } = await bestPeople({ kind }, from);
     const top = list.filter((r) => r.created_at < start).slice(0, kind === 'IELTS' ? 5 : 3);
-    if (top.length) blocks.push(`${kind}\n` + top.map((r, i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${r.name} — ${certText({ kind, overall: r.overall, level: r.level }).replace(kind + ' ', '')} · ${DISTRICT.get(r.district_id)?.name || ''}`).join('\n'));
+    if (top.length) blocks.push(`${kind}\n` + top.map((r, i) => `${['1.', '2.', '3.'][i] || `${i + 1}.`} ${r.name} — ${certText({ kind, overall: r.overall, level: r.level }).replace(kind + ' ', '')} · ${DISTRICT.get(r.district_id)?.name || ''}`).join('\n'));
   }
   if (!blocks.length) return;
   if (settings().auto.weekly === false) return;
-  post(['⭐ Hafta yulduzlari', 'Oʻtgan haftadagi eng yaxshi yangi natijalar:', '', blocks.join('\n\n'), '', `Sen ham xaritaga qoʻshil: ${SITE}`].join('\n'), 'weekly');
+  post(['Hafta yulduzlari', 'Oʻtgan haftadagi eng yaxshi yangi natijalar:', '', blocks.join('\n\n'), '', `Sen ham xaritaga qoʻshil: ${SITE}`].join('\n'), 'weekly');
 }
 
