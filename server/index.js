@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { provider } from './scan.js';
 
 // Minimal .env loader (KEY=value lines), so no dotenv package is needed.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,4 +100,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 const PORT = Number(process.env.PORT || 3000);
-server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}  (AI reading: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'off'}, admin: ${process.env.ADMIN_TOKEN ? 'on' : 'off'}, telegram: ${telegramEnabled() ? 'on' : 'off'}, data: Supabase)`));
+server.listen(PORT, () => console.log(`Running on http://localhost:${PORT}  (AI reading: ${provider() || 'off'}, admin: ${process.env.ADMIN_TOKEN ? 'on' : 'off'}, telegram: ${telegramEnabled() ? 'on' : 'off'}, data: Supabase)`));
