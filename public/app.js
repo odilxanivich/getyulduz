@@ -438,7 +438,7 @@ async function openProfile(id) {
     <button class="btn clap${p.clapped ? ' done' : ''}" type="button" data-clap="${esc(p.id)}"${p.clapped || mine ? ' disabled' : ''} aria-label="Tabriklash">👏 <span class="n">${p.claps}</span></button>
     <button class="btn" type="button" data-card="${esc(p.id)}">📸 ${mine ? 'Kartamni ulashish' : 'Ulashish'}</button>
   </div>
-  ${mine ? `<div class="mine"><button class="btn" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn" type="button" data-tglink="1">Telegramga bogʻlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
+  ${mine ? `<div class="mine"><button class="btn ghost" type="button" data-edit="${esc(p.id)}">Tahrirlash</button><button class="btn" type="button" data-tglink="1">Telegram bilan bogʻlash</button><button class="btn danger" type="button" data-remove="${esc(p.id)}">Oʻchirish</button></div>` : ''}`, mine);
 }
 async function removeProfile(id) {
   if (!$('sheet').querySelector('.mine').dataset.sure) {
