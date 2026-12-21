@@ -64,7 +64,7 @@ async function enter() {
 }
 
 /* ---------- routing ---------- */
-const PAGES = { overview: ['Umumiy', overview], profiles: ['Profillar', profiles], centres: ['Markazlar', centres], channel: ['Kanal', channel], waitlist: ['Navbat', waitlist], demo: ['Namuna maʼlumotlar', demo], settings: ['Sozlamalar', settingsPage] };
+const PAGES = { overview: ['Umumiy', overview], profiles: ['Profillar', profiles], review: ['Tekshiruv', review], centres: ['Markazlar', centres], channel: ['Kanal', channel], waitlist: ['Navbat', waitlist], demo: ['Namuna maʼlumotlar', demo], settings: ['Sozlamalar', settingsPage] };
 let page = 'overview';
 function route() {
   const name = (location.hash.match(/^#\/(\w+)/) || [])[1];
@@ -437,3 +437,53 @@ async function settingsPage() {
   if (await check()) enter();
   else { token = ''; sessionStorage.removeItem('yulduz:admin'); $('login').hidden = false; $('token').focus(); }
 })();
+
+/* ---------- Tekshiruv: approve or reject uploaded certificates ---------- */
+const KIND_LABEL = { IELTS: 'IELTS', CEFR: 'CEFR', TOEIC: 'TOEIC', TOPIK: 'TOPIK', OTHER: 'Boshqa' };
+async function review() {
+  const r = await api('/api/admin/submissions');
+  actions('<button class="b ghost" type="button" data-refresh>Yangilash</button>');
+  $('actions').querySelector('[data-refresh]').onclick = route;
+  const items = r.items || [];
+  $('content').innerHTML = items.length
+    ? `<div class="panel"><h2>Kutayotgan sertifikatlar <small>${items.length} ta · faylni ochib tekshiring</small></h2>${items.map(reviewRow).join('')}</div>`
+    : '<div class="panel"><p class="muted">Hozircha kutayotgan sertifikat yoʻq.</p></div>';
+  for (const b of $('content').querySelectorAll('[data-open]')) b.onclick = () => openUpload(b.dataset.open);
+  for (const b of $('content').querySelectorAll('[data-approve]')) b.onclick = () => decide(b.dataset.approve, 'approve');
+  for (const b of $('content').querySelectorAll('[data-reject]')) b.onclick = () => decide(b.dataset.reject, 'reject');
+}
+function reviewRow(s) {
+  const f = s.fields || {};
+  const vals = { overall: f.overall, l: f.listening, r: f.reading, w: f.writing, s: f.speaking, level: f.level, date: f.test_date };
+  const field = (k, label, ph = '') => `<label class="rv"><small>${label}</small><input data-c="${k}" data-orig="${esc(vals[k] ?? '')}" value="${esc(vals[k] ?? '')}" placeholder="${ph}"></label>`;
+  return `<div class="crow" data-sub="${esc(s.id)}">
+    <div class="who"><b>${esc(s.profile.name)}${s.profile.nickname ? ` <small>@${esc(s.profile.nickname)}</small>` : ''}</b>
+      <small>${esc(s.profile.place)}${s.profile.region ? ', ' + esc(s.profile.region) : ''} · ${esc(fmtTime(s.t))}</small>
+      <small>Turi: <b>${esc(KIND_LABEL[s.kind] || s.kind)}</b> · Manba: ${esc(s.source || '—')}</small>
+      ${f.overall == null && f.listening == null ? '<small class="err">Ballar oʻqilmadi — faylga qarab kiriting</small>' : ''}</div>
+    <div class="rvgrid">${field('overall', 'Umumiy / Jami')}${field('l', 'L')}${field('r', 'R')}${field('w', 'W')}${field('s', 'S')}${field('level', 'Daraja')}${field('date', 'Sana', 'YYYY-MM-DD')}</div>
+    <div class="acts"><button class="b sm" type="button" data-open="${esc(s.upload)}">Faylni ochish</button>
+      <button class="b sm solid" type="button" data-approve="${esc(s.id)}">Tasdiqlash</button>
+      <button class="b sm danger" type="button" data-reject="${esc(s.id)}">Rad etish</button></div></div>`;
+}
+async function openUpload(id) {
+  try { const r = await api('/api/admin/uploads/' + encodeURIComponent(id), { raw: true }); window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener'); }
+  catch (e) { toast(errText(e)); }
+}
+async function decide(id, action) {
+  const row = document.querySelector(`[data-sub="${CSS.escape(id)}"]`);
+  let body = {};
+  if (action === 'approve') {
+    body = {}; let edited = false;
+    for (const inp of row.querySelectorAll('[data-c]')) { body[inp.dataset.c] = inp.value.trim(); if (inp.value.trim() !== inp.dataset.orig) edited = true; }
+    body.edited = edited;
+    if (!confirm('Bu sertifikat tasdiqlansinmi? Yulduz yonadi.')) return;
+  } else {
+    body = { reason: prompt('Rad etish sababi (ixtiyoriy):') || '' };
+  }
+  try {
+    await api(`/api/admin/submissions/${encodeURIComponent(id)}/${action}`, { method: 'POST', json: body });
+    toast(action === 'approve' ? 'Tasdiqlandi.' : 'Rad etildi.');
+    review();
+  } catch (e) { toast(errText(e)); }
+}

@@ -41,6 +41,23 @@ const SCHEMA = [
   // One-time codes that link a profile to a Telegram account. Only hashes are stored; codes expire after 30 minutes.
   `CREATE TABLE IF NOT EXISTS tg_links (
     code_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at BIGINT NOT NULL)`,
+  // Certificate columns: approved (verified) rows come only from an admin decision on an uploaded file.
+  `ALTER TABLE certificates ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE certificates ADD COLUMN IF NOT EXISTS source_note TEXT`,
+  // Uploaded certificates waiting for an admin decision. Nothing here is public until approved.
+  `CREATE TABLE IF NOT EXISTS cert_submissions (
+    id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, upload_id TEXT NOT NULL,
+    kind TEXT NOT NULL, fields TEXT, source_note TEXT, status TEXT NOT NULL DEFAULT 'pending', reason TEXT,
+    created_at BIGINT NOT NULL, decided_at BIGINT)`,
+  `CREATE INDEX IF NOT EXISTS subs_status ON cert_submissions(status, created_at)`,
+  // Migration (runs safely on every start): unverified real certificates go back to the review queue.
+  // Ones without a file are kept as 'legacy' (not shown). Sample profiles are left alone.
+  `INSERT INTO cert_submissions (id, profile_id, upload_id, kind, fields, source_note, status, created_at)
+    SELECT c.id, c.profile_id, COALESCE(c.upload_id, ''), c.kind, NULL, NULL, CASE WHEN c.upload_id IS NULL THEN 'legacy' ELSE 'pending' END, c.created_at
+    FROM certificates c JOIN profiles p ON p.id = c.profile_id WHERE c.goal = 0 AND c.verified = 0 AND p.demo = 0
+    ON CONFLICT (id) DO NOTHING`,
+  `DELETE FROM certificates WHERE goal = 0 AND verified = 0 AND profile_id IN (SELECT id FROM profiles WHERE demo = 0)
+    AND id IN (SELECT id FROM cert_submissions)`,
   // Small key/value store (e.g. which week's "Hafta yulduzlari" was already posted).
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // Everything sent to the Telegram channel (automatic posts and news from the admin), newest first in the panel.
@@ -50,7 +67,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS channel_posts_created ON channel_posts(created_at)`,
   // Supabase also exposes tables through its public Data API. Row-level security with no policies closes that;
   // this server connects as the table owner, which is not affected.
-  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta', 'channel_posts', 'tg_links'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
+  ...['profiles', 'uploads', 'certificates', 'waitlist', 'centres', 'claps', 'meta', 'channel_posts', 'tg_links', 'cert_submissions'].map((t) => `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`),
 ];
 
 const URL_ = process.env.DATABASE_URL;

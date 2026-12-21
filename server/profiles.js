@@ -31,10 +31,16 @@ const SQL = {
   delUpload: 'DELETE FROM uploads WHERE id = ?',
   firstIn: 'SELECT id FROM profiles WHERE district_id = ? AND demo = ? ORDER BY created_at, id LIMIT 1',
   claps: 'SELECT COUNT(*) AS n FROM claps WHERE profile_id = ?',
+  insApproved: 'INSERT INTO certificates (id,profile_id,kind,overall,listening,reading,writing,speaking,level,test_date,upload_id,private_name,source,created_at,goal,verified,source_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?)',
+  insSub: "INSERT INTO cert_submissions (id,profile_id,upload_id,kind,fields,source_note,status,created_at) VALUES (?,?,?,?,?,?,'pending',?)",
+  subOne: 'SELECT * FROM cert_submissions WHERE id = ?',
+  pendingOf: "SELECT kind, created_at FROM cert_submissions WHERE profile_id = ? AND status = 'pending' ORDER BY created_at",
+  uploadUsed: 'SELECT 1 AS x FROM certificates WHERE upload_id = ? UNION ALL SELECT 1 FROM cert_submissions WHERE upload_id = ?',
+  delGoals: 'DELETE FROM certificates WHERE profile_id = ? AND goal = 1',
 };
 
 function publicCert(c) {
-  return { id: c.id, kind: c.kind, overall: c.overall, l: c.listening, r: c.reading, w: c.writing, s: c.speaking, level: c.level, date: c.test_date, file: !!c.upload_id, ai: c.source === 'ai', goal: !!c.goal };
+  return { id: c.id, kind: c.kind, overall: c.overall, l: c.listening, r: c.reading, w: c.writing, s: c.speaking, level: c.level, date: c.test_date, file: !!c.upload_id, ai: c.source === 'ai', goal: !!c.goal, verified: !!c.verified };
 }
 function publicProfile(p, certs, extra = {}) {
   return { id: p.id, name: p.name, nickname: p.nickname, platform: p.platform, region: p.region_id, district: p.district_id, full: !!p.show_full, t: p.created_at, demo: !!p.demo, certs: certs.map(publicCert), ...extra };
@@ -73,6 +79,7 @@ async function badgesOf(p, certs, stats) {
   if (first && first.id === p.id) out.push('first');
   if (stats.some((s) => s.region.rank <= 10)) out.push('top10');
   if (certs.some((c) => !c.goal && c.kind === 'IELTS' && c.overall >= 8)) out.push('club8');
+  if (certs.some((c) => c.verified && c.upload_id)) out.push('verified');
   return out;
 }
 
@@ -85,50 +92,34 @@ function parseProfile(b) {
   if (nickname && !/^[A-Za-z0-9_.]{2,32}$/.test(nickname)) throw new HttpError(400, 'bad_nickname');
   if (!d) throw new HttpError(400, 'district_required');
   const goalKinds = new Set();
+  // Sample scores are never typed in: a real result comes only from an uploaded file that an admin approves.
+  // Goals (targets) are plain text and never count in rankings.
   const certs = (Array.isArray(b.certificates) ? b.certificates : []).slice(0, 8).map((c) => {
     const kind = KINDS.includes(c?.kind) ? c.kind : 'OTHER';
+    if (c.goal !== true) return { kind, goal: false, upload: typeof c.upload === 'string' ? c.upload.slice(0, 40) : null, source_note: text(c.source_note || '', 60) || null };
     const [lo, hi] = SCORE_RANGE[kind];
     const level = text(c.level, 4).toUpperCase();
-    const goal = c.goal === true;
     return {
-      kind, goal,
-      overall: num(c.overall, lo, hi),
-      listening: goal ? null : num(c.l, lo, hi), reading: goal ? null : num(c.r, lo, hi), writing: goal ? null : num(c.w, lo, hi), speaking: goal ? null : num(c.s, lo, hi),
-      level: /^(A1|A2|B1|B2|C1|C2|[1-6])$/.test(level) ? level : null,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : null,
-      upload: goal || typeof c.upload !== 'string' ? null : c.upload.slice(0, 40),
-      keep: typeof c.id === 'string' ? c.id.slice(0, 20) : null,
+      kind, goal: true, overall: num(c.overall, lo, hi), level: /^(A1|A2|B1|B2|C1|C2|[1-6])$/.test(level) ? level : null,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date : null, upload: null, source_note: null,
     };
-  }).filter((c) => (c.overall != null || c.level) && (!c.goal || !goalKinds.has(c.kind) && goalKinds.add(c.kind)));
+  }).filter((c) => (c.goal ? (c.overall != null || c.level) && !goalKinds.has(c.kind) && goalKinds.add(c.kind) : !!c.upload));
   const centre = b.centre && typeof b.centre === 'object' ? b.centre : null;
   return { name, nickname, platform, region: d.r, district: d.id, full: b.full === false ? 0 : 1, certs, centre };
 }
 
 async function saveCerts(t, profileId, certs) {
-  const old = new Map((await t.all(SQL.certsOf, profileId)).map((c) => [c.id, c]));
-  await t.run(SQL.delCerts, profileId);
+  // Approved certificates are never changed by an edit. Goals are replaced; new uploads go to the review queue.
+  await t.run(SQL.delGoals, profileId);
   for (const c of certs) {
-    let upload = null, privateName = null, source = 'manual', created = now();
-    const prev = c.keep && old.get(c.keep);
-    if (prev) { // kept while editing: keep its private file link and its original date (for "this week")
-      upload = c.goal ? null : prev.upload_id; privateName = prev.private_name;
-      source = prev.source === 'ai' && prev.kind === c.kind && prev.overall === c.overall ? 'ai' : 'manual';
-      const same = prev.kind === c.kind && prev.overall === c.overall && prev.level === c.level && !!prev.goal === c.goal;
-      if (same) created = prev.created_at;
-    }
-    if (c.upload) {
-      const u = await t.get(SQL.upload, c.upload);
-      if (u && (!u.profile_id || u.profile_id === profileId)) {
-        await t.run(SQL.claimUpload, profileId, u.id, profileId);
-        upload = u.id;
-        const f = u.fields ? JSON.parse(u.fields) : null;
-        if (f) {
-          privateName = f.candidate_name || null;
-          if (f.kind === c.kind && f.overall === c.overall) source = 'ai';
-        }
-      }
-    }
-    await t.run(SQL.insCert, newId(9), profileId, c.kind, c.overall, c.listening, c.reading, c.writing, c.speaking, c.level, c.date, upload, privateName, source, created, c.goal ? 1 : 0);
+    if (c.goal) { await t.run(SQL.insCert, newId(9), profileId, c.kind, c.overall, null, null, null, null, c.level, c.date, null, null, 'manual', now(), 1); continue; }
+    const u = await t.get(SQL.upload, c.upload);
+    if (!u || (u.profile_id && u.profile_id !== profileId)) continue;
+    if (await t.get(SQL.uploadUsed, u.id, u.id)) continue; // this file is already submitted or approved
+    await t.run(SQL.claimUpload, profileId, u.id, profileId);
+    const f = u.fields ? JSON.parse(u.fields) : null;
+    const kind = f && KINDS.includes(f.kind) ? f.kind : c.kind;
+    await t.run(SQL.insSub, newId(9), profileId, u.id, kind, u.fields, c.source_note, now());
   }
 }
 
@@ -198,7 +189,8 @@ async function fullProfile(req, p, device) {
     const c = await db.get('SELECT id, name, region_id, status FROM centres WHERE id = ?', p.centre_id);
     if (c && (c.status === 'approved' || ownerOk(req, p) || isAdmin(req))) centre = { id: c.id, name: c.name, region: c.region_id, pending: c.status !== 'approved' };
   }
-  return { profile: publicProfile(p, certs, { claps, clapped, badges, centre }), stats };
+  const pending = (await db.all(SQL.pendingOf, p.id)).map((r) => ({ kind: r.kind, t: Number(r.created_at) }));
+  return { profile: publicProfile(p, certs, { claps, clapped, badges, centre, pending }), stats };
 }
 
 const deviceOf = (v) => (typeof v === 'string' && /^[\w-]{8,40}$/.test(v) ? v : '');
@@ -312,6 +304,52 @@ export function mountProfiles(route) {
     const fields = await readCertificate(buf, mime);
     await db.run(SQL.insUpload, id, file, mime, buf.length, fields ? JSON.stringify(fields) : null, now());
     json(res, 201, { upload: id, ai: aiEnabled(), fields: fields && fields.kind !== 'NOT_A_CERTIFICATE' ? { ...fields, candidate_name: undefined } : null, notCertificate: fields?.kind === 'NOT_A_CERTIFICATE' });
+  });
+
+  // Review queue: uploaded certificates waiting for an admin decision. The file opens via /api/admin/uploads/:id.
+  route('GET', /^\/api\/admin\/submissions$/, async (req, res) => {
+    if (!isAdmin(req)) throw new HttpError(403, 'admin_only');
+    const rows = await db.all(`SELECT s.id, s.kind, s.fields, s.source_note, s.upload_id, s.created_at, p.id AS pid, p.name, p.nickname, p.district_id, p.region_id
+      FROM cert_submissions s JOIN profiles p ON p.id = s.profile_id WHERE s.status = 'pending' ORDER BY s.created_at LIMIT 200`);
+    json(res, 200, { items: rows.map((r) => ({
+      id: r.id, kind: r.kind, fields: r.fields ? JSON.parse(r.fields) : null, source: r.source_note, upload: r.upload_id, t: Number(r.created_at),
+      profile: { id: r.pid, name: r.name, nickname: r.nickname, place: DISTRICT.get(r.district_id)?.name || '', region: REGION.get(r.region_id)?.name || '' },
+    })) });
+  });
+
+  // Approve: the admin can correct any value. Scores are saved as verified and the profile's star lights up.
+  route('POST', /^\/api\/admin\/submissions\/([\w-]{6,40})\/approve$/, async (req, res, [id]) => {
+    if (!isAdmin(req)) throw new HttpError(403, 'admin_only');
+    const s = await db.get(SQL.subOne, id);
+    if (!s || s.status !== 'pending') throw new HttpError(404, 'not_found');
+    const u = await db.get(SQL.upload, s.upload_id);
+    if (!u) throw new HttpError(400, 'file_required');
+    const fields = u.fields ? JSON.parse(u.fields) : null;
+    const b = await readJson(req);
+    const kind = KINDS.includes(b.kind) ? b.kind : s.kind;
+    const [lo, hi] = SCORE_RANGE[kind];
+    const pick = (bodyKey, fieldKey) => (b[bodyKey] !== undefined && b[bodyKey] !== '' ? b[bodyKey] : fields?.[fieldKey]);
+    const overall = num(pick('overall', 'overall'), lo, hi);
+    const L = num(pick('l', 'listening'), lo, hi), R = num(pick('r', 'reading'), lo, hi), W = num(pick('w', 'writing'), lo, hi), S = num(pick('s', 'speaking'), lo, hi);
+    const lvl = String(pick('level', 'level') ?? '').trim().toUpperCase();
+    const level = /^(A1|A2|B1|B2|C1|C2|[1-6])$/.test(lvl) ? lvl : null;
+    const dt = String(pick('date', 'test_date') ?? '');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : null;
+    if (overall == null && !level) throw new HttpError(400, 'score_required');
+    const source = fields && !b.edited ? 'ai' : 'admin';
+    await db.tx(async (q) => {
+      await q.run(SQL.insApproved, newId(9), s.profile_id, kind, overall, L, R, W, S, level, date, u.id, fields?.candidate_name || null, source, now(), s.source_note);
+      await q.run("UPDATE cert_submissions SET status = 'approved', decided_at = ? WHERE id = ?", now(), id);
+    });
+    json(res, 200, { ok: true });
+  });
+
+  route('POST', /^\/api\/admin\/submissions\/([\w-]{6,40})\/reject$/, async (req, res, [id]) => {
+    if (!isAdmin(req)) throw new HttpError(403, 'admin_only');
+    const b = await readJson(req);
+    const r = await db.get("UPDATE cert_submissions SET status = 'rejected', reason = ?, decided_at = ? WHERE id = ? AND status = 'pending' RETURNING id", text(b.reason || '', 200) || null, now(), id);
+    if (!r) throw new HttpError(404, 'not_found');
+    json(res, 200, { ok: true });
   });
 
   // Admin only: list a profile's private certificate files, and open one.

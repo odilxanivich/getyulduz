@@ -32,7 +32,7 @@ function certLabel(c) {
   return `${k} ${band(c.kind, c.overall)}`.trim();
 }
 const isLit = (p) => (p.certs || []).some((c) => !c.goal);
-const BADGES = { first: ['🥇', 'Birinchi yulduz', 'Tumanidagi birinchi yulduz'], top10: ['🏆', 'Top 10', 'Viloyatida top 10 ichida'], club8: ['💎', '8+ klubi', 'IELTS 8.0 va undan yuqori'] };
+const BADGES = { first: ['🥇', 'Birinchi yulduz', 'Tumanidagi birinchi yulduz'], top10: ['🏆', 'Top 10', 'Viloyatida top 10 ichida'], club8: ['💎', '8+ klubi', 'IELTS 8.0 va undan yuqori'], verified: ['✅', 'Tasdiqlangan', 'Sertifikat fayli moderator tomonidan tasdiqlangan'] };
 // One random id per browser: counts "online" once per browser and allows one 👏 per profile.
 function device() {
   try { let d = localStorage.getItem('device'); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('device', d); } return d; } catch { return ''; }
@@ -409,25 +409,26 @@ async function openProfile(id) {
   try { data = await api('/api/profiles/' + encodeURIComponent(id) + '?d=' + device(), { headers }); } catch { return toast('Profil topilmadi.'); }
   const p = data.profile, mine = me && me.id === p.id;
   if (tab === 'map' && view.district !== p.district) go({ level: 'district', region: p.region, district: p.district });
-  const real = p.certs.filter((c) => !c.goal), goals = p.certs.filter((c) => c.goal);
+  const real = p.certs.filter((c) => !c.goal), goals = p.certs.filter((c) => c.goal), pend = p.pending || [];
   const kinds = [...new Set(real.map((c) => c.kind))];
   const files = real.filter((c) => c.file).length;
   const nick = p.nickname ? `@${esc(p.nickname)}${p.platform && p.platform !== 'other' ? ` <small style="color:var(--gray3)">· ${p.platform === 'instagram' ? 'Instagram' : 'Telegram'}</small>` : ''}` : '—';
   const regionName = REGION.get(p.region)?.name || '', districtName = DISTRICT.get(p.district)?.name || '';
   const proof = p.demo ? `<div><b>Namuna profil</b>Haqiqiy foydalanuvchi emas — sayt qanday ishlashini koʻrsatish uchun</div>`
-    : !real.length ? `<div><b>🎯 Imtihonga tayyorlanmoqda</b>Natija qoʻshilganda yulduz yonadi</div>`
-      : files ? `<div><b>✓ Sertifikat yuklangan</b>Fayl yopiq: faqat moderator koʻradi</div>` : `<div><b>Sertifikat fayli yoʻq</b>Ballar egasi tomonidan kiritilgan</div>`;
+    : real.some((c) => c.verified) ? `<div><b>✅ Tasdiqlangan sertifikat</b>Fayl moderator tomonidan tekshirilgan</div>`
+      : pend.length ? `<div><b>⏳ Tekshiruvda</b>Sertifikat fayli moderator tekshiruvida</div>`
+        : !real.length ? `<div><b>🎯 Imtihonga tayyorlanmoqda</b>Natija tasdiqlanganda yulduz yonadi</div>` : '';
   const centre = p.centre ? `<dt>Markaz:</dt><dd><button class="link inline" type="button" data-centre="${esc(p.centre.id)}" data-centre-name="${esc(p.centre.name)}"${p.centre.pending ? ' disabled' : ''}>${esc(p.centre.name)}</button>${p.centre.pending ? ' <small class="muted">· tekshirilmoqda</small>' : ''}</dd>` : '';
-  const scoreBox = (c) => `<div class="scores">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + band(c.kind, c.overall) : ''}` : band(c.kind, c.overall)], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]]
+  const scoreBox = (c) => `<div class="scores${c.verified || p.demo ? ' gold' : ''} k-${esc(c.kind)}">${[['Umumiy', c.level ? `${c.level}${c.overall != null ? ' · ' + band(c.kind, c.overall) : ''}` : band(c.kind, c.overall)], ['L', c.l], ['R', c.r], ['W', c.w], ['S', c.s]]
     .filter(([, v], i) => i === 0 || v != null).slice(0, 5).map(([k, v]) => `<div><b>${esc(v || v === 0 ? (k === 'Umumiy' ? v : band(c.kind, v)) : '—')}</b>${esc(k === 'Umumiy' ? (KIND_NAME[c.kind] || c.kind) : k)}</div>`).join('')}</div>`;
   openSheet(`<div class="pcard">
     <div class="proof">${proof}</div>
     ${p.badges && p.badges.length ? `<div class="badges">${p.badges.map((b) => `<span class="badge" title="${esc(BADGES[b][2])}">${BADGES[b][0]} ${esc(BADGES[b][1])}</span>`).join('')}</div>` : ''}
     <dl><dt>Ism:</dt><dd>${esc(p.name)}</dd><dt>Nickname:</dt><dd>${nick}</dd><dt>Joylashuv:</dt><dd>${esc(place(p, p.full))}${tab !== 'map' ? ` <button class="link" type="button" data-onmap="${esc(p.id)}">Xaritada →</button>` : ''}</dd>${centre}</dl>
     <div class="sep"></div>
-    ${real.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>${real.map(scoreBox).join('')}` : ''}
+    ${real.length || pend.length ? `<div class="certs">${kinds.map((k) => `<button class="chip" type="button" data-chip="${esc(k)}">${esc(KIND_NAME[k] || k)}</button>`).join('')}</div><p class="info" hidden></p>${real.map(scoreBox).join('')}${pend.map((s) => `<div class="scores pend k-${esc(s.kind)}"><div><b>${esc(KIND_NAME[s.kind] || s.kind)}</b>⏳ Tekshiruvda</div></div>`).join('')}` : ''}
     ${goals.length ? `<div class="goals">${goals.map((g) => `<div class="goalrow">🎯 Maqsad: <b>${esc(certLabel(g))}</b>${g.date ? ` · <span>${esc(uzDate(g.date))}</span>` : ''}</div>`).join('')}</div>` : ''}
-    ${!real.length && !goals.length ? '<p class="info">Hali sertifikat qoʻshilmagan.</p>' : ''}
+    ${!real.length && !goals.length && !pend.length ? '<p class="info">Hali sertifikat qoʻshilmagan.</p>' : ''}
     ${data.stats.length ? `<div class="stats"><h3>STATISTIKA</h3>${data.stats.map((s) => `
       <div class="stat"><span>${esc(districtName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.district.rank} / ${s.district.of}</b></div>
       <div class="stat"><span>${esc(regionName)}: ${esc(KIND_NAME[s.kind] || s.kind)}</span><b>${s.region.rank} / ${s.region.of}</b></div>
@@ -485,16 +486,17 @@ function goalBlock(c, i) {
 }
 function certBlock(c, i) {
   if (c.goal) return goalBlock(c, i);
-  const fields = c.kind === 'IELTS' || c.kind === 'OTHER' ? [['overall', 'Umumiy'], ['l', 'Listening'], ['r', 'Reading'], ['w', 'Writing'], ['s', 'Speaking']]
-    : c.kind === 'TOEIC' ? [['overall', 'Jami'], ['l', 'Listening'], ['r', 'Reading']]
-    : [['overall', 'Ball']];
-  const levelOpts = c.kind === 'CEFR' ? ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] : c.kind === 'TOPIK' ? ['', '1', '2', '3', '4', '5', '6'] : null;
+  if (c.approved) return ''; // already verified by an admin: not changed from here
+  const f = c.fields || null;
+  const kinds = Object.keys(KIND_NAME).map((k) => `<option value="${k}"${k === c.kind ? ' selected' : ''}>${KIND_NAME[k]}</option>`).join('');
+  const parts = f ? [f.overall, f.listening, f.reading, f.writing, f.speaking].filter((v) => v != null) : [];
+  const summary = f ? `${parts.join(' · ')}${f.level ? ' · ' + f.level : ''}` : '';
   return `<div class="cert" data-ci="${i}">
-    <header><select data-f="kind" aria-label="Sertifikat turi">${Object.keys(KIND_NAME).map((k) => `<option value="${k}"${k === c.kind ? ' selected' : ''}>${KIND_NAME[k]}</option>`).join('')}</select>
-      ${c.ai ? '<span class="tag">AI oʻqidi — tekshiring</span>' : ''}<button class="link" type="button" data-drop-cert="${i}" style="color:var(--bad)">Olib tashlash</button></header>
-    ${levelOpts ? `<label>Daraja<select data-f="level">${levelOpts.map((l) => `<option${l === (c.level || '') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
-    <div class="${fields.length > 2 ? 'grid4' : 'grid2'}">${fields.map(([k, l]) => `<label>${l}<input data-f="${k}" inputmode="decimal" value="${esc(c[k] ?? '')}"></label>`).join('')}
-    <label>Sana<input data-f="date" type="date" value="${esc(c.date || '')}"></label></div></div>`;
+    <header><select data-f="kind" aria-label="Sertifikat turi">${kinds}</select>
+      <span class="tag">${f ? 'Fayldan oʻqildi' : 'Moderator tekshiradi'}</span><button class="link" type="button" data-drop-cert="${i}" style="color:var(--bad)">Olib tashlash</button></header>
+    <p class="info">${f && summary ? esc(summary) : 'Ballarni fayldan oʻqib boʻlmadi. Moderator faylni koʻrib, ballarni oʻzi kiritadi.'}</p>
+    <label>Qayerdan olingan<input data-f="source_note" maxlength="60" value="${esc(c.source_note || '')}" placeholder="masalan: IDP Toshkent yoki British Council"></label>
+    <small class="hint">Ballar faqat fayldan olinadi. Moderator tasdiqlagach yulduzingiz yonadi.</small></div>`;
 }
 function drawCerts() { $('certs').innerHTML = add.certs.map(certBlock).join(''); if (add.step === 1) $('next').textContent = add.certs.length ? 'Davom etish' : 'Sertifikatsiz davom etish'; }
 $('certs').addEventListener('change', (e) => {
@@ -504,7 +506,6 @@ $('certs').addEventListener('change', (e) => {
   if (f === 'kind') drawCerts();
 });
 $('certs').addEventListener('click', (e) => { const b = e.target.closest('[data-drop-cert]'); if (b) { add.certs.splice(+b.dataset.dropCert, 1); drawCerts(); } });
-$('manualCert').addEventListener('click', () => { add.certs.push({ kind: 'IELTS' }); drawCerts(); });
 $('goalCert').addEventListener('click', () => {
   const used = new Set(add.certs.filter((c) => c.goal).map((c) => c.kind));
   const kind = ['IELTS', 'CEFR', 'TOEIC', 'TOPIK'].find((k) => !used.has(k));
@@ -531,11 +532,11 @@ async function upload(file) {
     const body = await prepare(file);
     const r = await api('/api/scan', { method: 'POST', body, headers: { 'content-type': body.type || 'application/octet-stream' } });
     note.className = 'note';
-    if (r.notCertificate) note.textContent = 'Bu fayl til sertifikatiga oʻxshamaydi. Ballarni qoʻlda kiriting.';
-    else if (r.fields) note.textContent = 'Tayyor! Maʼlumotlarni tekshirib chiqing.';
-    else note.textContent = r.ai ? 'Faylni oʻqib boʻlmadi. Ballarni qoʻlda kiriting.' : 'Fayl saqlandi. Ballarni kiriting.';
+    if (r.notCertificate) note.textContent = 'Bu fayl til sertifikatiga oʻxshamaydi. Moderator koʻrib chiqadi.';
+    else if (r.fields) note.textContent = 'Fayl oʻqildi. Moderator tasdiqlagach yulduzingiz yonadi.';
+    else note.textContent = 'Fayl yuklandi. Moderator ballarni tekshiradi.';
     const f = r.fields || {};
-    add.certs.push({ upload: r.upload, ai: !!r.fields, kind: f.kind && KIND_NAME[f.kind] ? f.kind : 'IELTS', overall: f.overall, l: f.listening, r: f.reading, w: f.writing, s: f.speaking, level: f.level, date: f.test_date });
+    add.certs.push({ upload: r.upload, fields: r.fields || null, kind: f.kind && KIND_NAME[f.kind] ? f.kind : 'IELTS', source_note: '' });
     drawCerts();
   } catch (e) { note.className = 'note'; note.textContent = errText(e); }
 }
@@ -609,7 +610,7 @@ async function openAdd({ district, edit } = {}) {
   if (edit && me && me.id === edit) {
     try {
       const { profile: p } = await api('/api/profiles/' + edit, { headers: { 'x-edit-token': me.token } });
-      Object.assign(add, { district: p.district, platform: p.platform, centre: p.centre, certs: p.certs.map((c) => ({ id: c.id, kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, kept: c.file, goal: c.goal })) });
+      Object.assign(add, { district: p.district, platform: p.platform, centre: p.centre, certs: p.certs.map((c) => ({ kind: c.kind, overall: c.overall, level: c.level, date: c.date, goal: c.goal, approved: !c.goal })) });
       $('fName').value = p.name; $('fNick').value = p.nickname; $('fFull').checked = p.full;
     } catch { return toast('Profil topilmadi.'); }
   }
@@ -634,7 +635,10 @@ $('addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('addErr'); err.textContent = '';
   if (add.step === 1) {
-    for (const c of add.certs) if ((c.overall === '' || c.overall == null) && !c.level) return (err.textContent = c.goal ? 'Maqsad ball yoki darajasini kiriting.' : 'Har bir sertifikat uchun ball yoki darajani kiriting.');
+    for (const c of add.certs) {
+      if (c.goal && (c.overall === '' || c.overall == null) && !c.level) return (err.textContent = 'Maqsad ball yoki darajasini kiriting.');
+      if (!c.goal && !c.approved && !c.upload) return (err.textContent = 'Sertifikat faylini yuklang yoki olib tashlang.');
+    }
     return stepTo(2);
   }
   if (add.step === 2) {
@@ -647,7 +651,7 @@ $('addForm').addEventListener('submit', async (e) => {
     if (!add.district) return (err.textContent = ERR.district_required);
     const body = {
       name: $('fName').value.trim(), nickname: $('fNick').value.trim().replace(/^@+/, ''), platform: add.platform, district: add.district, full: $('fFull').checked,
-      certificates: add.certs.map((c) => ({ kind: c.kind, overall: c.overall, l: c.l, r: c.r, w: c.w, s: c.s, level: c.level, date: c.date, upload: c.upload, id: c.id, goal: !!c.goal })),
+      certificates: add.certs.filter((c) => c.goal || (!c.approved && c.upload)).map((c) => ({ kind: c.kind, overall: c.overall, level: c.level, date: c.date, upload: c.upload, source_note: c.source_note || '', goal: !!c.goal })),
       centre: add.centre ? (add.centre.id ? { id: add.centre.id } : { name: add.centre.name }) : null,
     };
     $('next').disabled = true;
